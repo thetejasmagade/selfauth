@@ -39,13 +39,13 @@
     "@selfauth/conformance": "workspace:*",
     "@selfauth/migration": "workspace:*",
     "@selfauth/spec": "workspace:*",
-    "@types/better-sqlite3": "^7.6.13",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/express": "^5.0.6",
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
     "better-sqlite3": "^13.2.0",
     "mariadb": "^3.4.5",
-    "mongoose": "^9.12.2",
+    "mongoose": "^9.13.1",
     "prisma": "7.10.1",
     "supertest": "^7.3.2"
   }

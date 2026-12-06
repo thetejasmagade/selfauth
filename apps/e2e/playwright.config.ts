@@ -12,9 +12,12 @@ export interface E2EOptions {
  * right origin. Web servers start in order, so a frontend's first entry builds it and later
  * entries only serve the finished build.
  */
+// Each frontend is previewed once per backend, on its own port with its own proxy target. Vite 8.4
+// refuses a second `vite preview` for the same project unless it is told the extra servers are intended.
+const previewServers = "vite preview --bypass-lock";
 const allFrontends = [
-  { name: "vue", pkg: "@selfauth/playground-vue", serve: "vite preview" },
-  { name: "react", pkg: "@selfauth/playground-react", serve: "vite preview" },
+  { name: "vue", pkg: "@selfauth/playground-vue", serve: previewServers },
+  { name: "react", pkg: "@selfauth/playground-react", serve: previewServers },
   // Next.js forwards /auth and /api at run time (src/proxy.ts), so one build serves every backend.
   { name: "next", pkg: "@selfauth/playground-next-web", serve: "next start" },
 ];
