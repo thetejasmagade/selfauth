@@ -1,0 +1,91 @@
+name: Dependabot resync
+
+# Dependabot bumps package.json files that the generated templates, the conformance docs and the
+# skill references are copied from. CI fails on those PRs until the copies are regenerated, so this
+# workflow regenerates them and pushes one commit back to the Dependabot branch.
+#
+# It needs a token that can push and whose pushes start new workflow runs (a push made with the
+# default GITHUB_TOKEN does not trigger CI). Save a fine-grained personal access token with
+# "Contents: read and write" on this repository as a *Dependabot* secret named RESYNC_TOKEN
+# (Settings > Secrets and variables > Dependabot). Without it the workflow only reports what is stale.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "apps/*/package.json"
+      - "packages/*/package.json"
+      - "skills/package.json"
+      - "website/package.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-resync-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  resync:
+    name: Regenerate templates, docs and skill copies
+    if: github.actor == 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: selfauth_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/selfauth_test
+      SELFAUTH_REQUIRE_POSTGRES: "1"
+      HAS_TOKEN: ${{ secrets.RESYNC_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          token: ${{ secrets.RESYNC_TOKEN || github.token }}
+          persist-credentials: true
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm templates:sync
+
+      - name: Regenerate the conformance docs
+        run: |
+          for app in playground playground-fastify playground-next; do
+            (cd apps/$app && UPDATE_CONFORMANCE_DOC=1 pnpm exec vitest run test/conformance/report.test.ts)
+          done
+
+      - run: pnpm --filter @selfauth/skills sync
+      - run: pnpm format
+
+      - name: Commit the regenerated files
+        id: commit
+        run: |
+          if git diff --quiet && [ -z "$(git status --porcelain)" ]; then
+            echo "Generated files are already in sync."
+            exit 0
+          fi
+          git status --short
+          if [ "$HAS_TOKEN" != "true" ]; then
+            echo "::warning::Generated files are stale and RESYNC_TOKEN is not set, so nothing was pushed. Run 'pnpm templates:sync' and regenerate the docs locally, or add the secret (see the top of this workflow)."
+            exit 0
+          fi
+          git config user.name "selfauth-resync"
+          git config user.email "selfauth-resync@users.noreply.github.com"
+          git add -A
+          git commit -m "Resync generated templates, conformance docs and skill copies"
+          git push origin "HEAD:refs/heads/${{ github.event.pull_request.head.ref }}"
