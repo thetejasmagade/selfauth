@@ -60,7 +60,7 @@ Not supported yet: see [Known limitations](#known-limitations).
 | TypeScript | `~6.0.3` | >= 5.7 in your project |
 | Prisma | `7.10.1` | PostgreSQL store |
 | PostgreSQL | `16` | tested in CI |
-| Vue | `^3.5.45` |  |
+| Vue | `^3.5.46` |  |
 | React | `^19.3.1` |  |
 | Specification | `0.1` |  |
 
