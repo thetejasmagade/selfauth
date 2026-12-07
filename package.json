@@ -28,11 +28,11 @@
     "docs:check": "pnpm --filter @selfauth/website docs:check"
   },
   "devDependencies": {
-    "@changesets/cli": "^3.0.3",
+    "@changesets/cli": "^3.1.0",
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.20.7",
-    "eslint": "^10.15.0",
-    "prettier": "^3.10.1",
+    "eslint": "^10.16.0",
+    "prettier": "^3.10.2",
     "turbo": "^2.11.13",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
