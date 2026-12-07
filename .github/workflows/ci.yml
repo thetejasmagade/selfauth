@@ -222,7 +222,7 @@ jobs:
         if: matrix.database == 'mongodb'
         run: |
           docker run -d --name mongo -p 27017:27017 mongo:7
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             docker exec mongo mongosh --quiet --eval "db.runCommand({ ping: 1 }).ok" 2>/dev/null | grep -q 1 && exit 0
             sleep 2
           done
@@ -272,7 +272,7 @@ jobs:
       - name: Start MongoDB
         run: |
           docker run -d --name mongo -p 27017:27017 mongo:7
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             docker exec mongo mongosh --quiet --eval "db.runCommand({ ping: 1 }).ok" 2>/dev/null | grep -q 1 && exit 0
             sleep 2
           done
@@ -341,7 +341,7 @@ jobs:
         if: matrix.store == 'mongodb'
         run: |
           docker run -d --name mongo -p 27017:27017 mongo:7
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             docker exec mongo mongosh --quiet --eval "db.runCommand({ ping: 1 }).ok" 2>/dev/null | grep -q 1 && exit 0
             sleep 2
           done
@@ -408,7 +408,7 @@ jobs:
         if: matrix.database == 'mongodb'
         run: |
           docker run -d --name mongo -p 27017:27017 mongo:7
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             docker exec mongo mongosh --quiet --eval "db.runCommand({ ping: 1 }).ok" 2>/dev/null | grep -q 1 && exit 0
             sleep 2
           done
@@ -466,7 +466,7 @@ jobs:
       - name: Start MongoDB
         run: |
           docker run -d --name mongo -p 27017:27017 mongo:7
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             docker exec mongo mongosh --quiet --eval "db.runCommand({ ping: 1 }).ok" 2>/dev/null | grep -q 1 && exit 0
             sleep 2
           done
@@ -536,7 +536,7 @@ jobs:
         if: matrix.store == 'mongodb'
         run: |
           docker run -d --name mongo -p 27017:27017 mongo:7
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             docker exec mongo mongosh --quiet --eval "db.runCommand({ ping: 1 }).ok" 2>/dev/null | grep -q 1 && exit 0
             sleep 2
           done
@@ -604,7 +604,7 @@ jobs:
         if: matrix.database == 'mongodb'
         run: |
           docker run -d --name mongo -p 27017:27017 mongo:7
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             docker exec mongo mongosh --quiet --eval "db.runCommand({ ping: 1 }).ok" 2>/dev/null | grep -q 1 && exit 0
             sleep 2
           done
@@ -677,7 +677,7 @@ jobs:
         if: matrix.database == 'mongodb'
         run: |
           docker run -d --name mongo -p 27017:27017 mongo:7
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             docker exec mongo mongosh --quiet --eval "db.runCommand({ ping: 1 }).ok" 2>/dev/null | grep -q 1 && exit 0
             sleep 2
           done
@@ -766,7 +766,7 @@ jobs:
         if: matrix.database == 'mongodb'
         run: |
           docker run -d --name mongo -p 27017:27017 mongo:7
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             docker exec mongo mongosh --quiet --eval "db.runCommand({ ping: 1 }).ok" 2>/dev/null | grep -q 1 && exit 0
             sleep 2
           done
