@@ -71,6 +71,16 @@
       "permanent": true
     },
     {
+      "source": "/start/try-the-frontend",
+      "destination": "/express/try-the-frontend",
+      "permanent": true
+    },
+    {
+      "source": "/start/use-your-own-frontend",
+      "destination": "/express/use-your-own-frontend",
+      "permanent": true
+    },
+    {
       "source": "/structure",
       "destination": "/express/project-tour",
       "permanent": true
