@@ -33,8 +33,11 @@ Open the address of the **frontend**, not the API's.
 
 | You created | Open | The API runs on |
 | --- | --- | --- |
-| Gin with `--frontend vue` or `react` | `http://localhost:5173` | `:3000`, reached through the frontend |
+| Gin with `--frontend vue` | `http://localhost:5173` | `:3000`, reached through the frontend |
+| Gin with `--frontend react` | `http://localhost:5174` | `:3000`, reached through the frontend |
 | Gin with `--frontend next` | `http://localhost:5175` | `:3000`, reached through the frontend. See [Next.js with another backend](/next/with-another-backend) |
+
+The examples on this page show Vue's address, `5173`. With React, read `5174` wherever you see `5173`.
 
 Two things catch people out here:
 
