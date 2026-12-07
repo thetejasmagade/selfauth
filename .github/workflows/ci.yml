@@ -36,6 +36,17 @@ jobs:
             echo "code=false" >> "$GITHUB_OUTPUT"
           fi
 
+  workflows:
+    name: Lint workflows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: actionlint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+
   check:
     name: Lint, typecheck, test, build
     runs-on: ubuntu-latest
