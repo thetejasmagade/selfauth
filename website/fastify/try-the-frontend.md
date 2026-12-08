@@ -41,7 +41,7 @@ The examples on this page show Vue's address, `5173`. With React, read `5174` wh
 
 Two things catch people out here:
 
-- **Use `localhost`, not `127.0.0.1`.** The API trusts the one address in `SELFAUTH_APP_BASE_URL` (`http://localhost:5173` by default). Open the app as `http://127.0.0.1:5173` and every sign-in fails with `CSRF_FAILED`. If you must use another address, set `SELFAUTH_APP_BASE_URL` to it in `.env` (in `server/.env` for a project with a `server/` folder) and restart.
+- **Use `localhost`, not `127.0.0.1`.** The API trusts the one address in `SELFAUTH_APP_BASE_URL` (`http://localhost:5173` by default). Open the app as `http://127.0.0.1:5173` and every sign-in fails with `CSRF_FAILED`. If you must use another address, set `SELFAUTH_APP_BASE_URL` to it in `.env` (in `server/.env` for a project with a `server/` folder) and restart. With a Next.js frontend you won't even see that error: in development the page stays on "Loading…" when opened as `127.0.0.1`, because Next.js only accepts its own `localhost` address. Open `localhost` instead.
 - **`http://localhost:3000` shows an error.** That's the API, which has no page at its root, so it answers `{"error":{"code":"NOT_FOUND",...}}`. The pages are on the frontend's address.
 
 ## 3. Create an account
