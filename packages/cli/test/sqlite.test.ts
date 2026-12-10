@@ -90,6 +90,7 @@ describe.each(["express", "fastify"] as const)("planInit --database sqlite (%s)"
       "README.md",
       "package.json",
       "prisma/migrations/20261116085533_selfauth_init/migration.sql",
+      "prisma/migrations/20261210065756_selfauth_tokens/migration.sql",
       "prisma/migrations/migration_lock.toml",
       "prisma/schema.prisma",
       "selfauth.manifest.json",

@@ -160,6 +160,7 @@ const sidebar: DefaultTheme.Sidebar = [
       { text: "Environment variables", link: "/reference/environment" },
       { text: "Frontend deployment", link: "/reference/frontend-deployment" },
       { text: "HTTP API", link: "/reference/http" },
+      { text: "Access tokens (JWT)", link: "/reference/access-tokens" },
       { text: "Error codes", link: "/reference/errors" },
       { text: "Server API (TypeScript)", link: "/reference/server-typescript" },
       { text: "Server API (Next.js)", link: "/reference/server-nextjs" },

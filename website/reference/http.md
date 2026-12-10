@@ -57,6 +57,19 @@ These routes need a permission plus a recent password entry, within `authorizati
 
 Some rules are enforced for you: you can't grant a permission you don't hold, and the last administrator can't be removed, suspended or deleted. The first administrator is created on the server. See [Permissions and roles](/express/permissions).
 
+## Access tokens (Express)
+
+With [the token profile](./access-tokens) turned on (`authentication.tokens.enabled`), the Express backend adds these routes for clients that aren't browsers. While it's off they answer `404 NOT_FOUND`.
+
+| Route | Body | Success | Typical errors |
+| --- | --- | --- | --- |
+| `POST /auth/token` | `{ email, password }` | `200 {tokenType:"Bearer", accessToken, expiresIn, refreshToken, user}`; no cookie | As for `login`, plus `CSRF_FAILED` for a browser origin that isn't allowed |
+| `POST /auth/token/refresh` | `{ refreshToken }` | `200 {tokenType, accessToken, expiresIn, refreshToken}`; the old refresh token is used up | `UNAUTHENTICATED` (unknown, used, expired or revoked: always the same), `RATE_LIMITED` |
+| `POST /auth/token/revoke` | `{ refreshToken }` | `204`, whatever the token; its session is revoked | none |
+| `GET /auth/.well-known/jwks.json` | — | `200 {keys}`, the public signing keys | none |
+
+Send the access token as `Authorization: Bearer <accessToken>` to any route above that needs a signed-in user, and to your own protected routes. A request with that header is judged by it alone and needs no CSRF header. An invalid token gets `401 UNAUTHENTICATED` with `WWW-Authenticate: Bearer error="invalid_token"`. With a bearer token, `logout` revokes that token's session, and `password/change` keeps it and returns a new token pair. Session lists show each session's `kind`: `cookie` or `token`.
+
 ## Email links
 
 Verification and reset emails link to frontend pages built from `SELFAUTH_APP_BASE_URL`:

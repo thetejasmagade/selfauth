@@ -24,10 +24,15 @@ export type SessionRevokedReason =
   | "password_reset"
   | "state_changed"
   | "admin"
-  | "rotated";
+  | "rotated"
+  | "token_reuse";
+
+/** `token` sessions are created by token login and never accepted as a cookie (JWT-REFRESH-007). */
+export type SessionKind = "cookie" | "token";
 
 export interface SessionRecord {
   id: string;
+  kind: SessionKind;
   tokenHash: string;
   userId: string;
   createdAt: Date;
@@ -39,6 +44,15 @@ export interface SessionRecord {
   ipAddress: string | null;
   userAgent: string | null;
   reauthenticatedAt: Date | null;
+}
+
+/** Token profile: a single-use refresh token of a token session (TOKEN_PROFILE §6). */
+export interface RefreshTokenRecord {
+  id: string;
+  sessionId: string;
+  tokenHash: string;
+  createdAt: Date;
+  usedAt: Date | null;
 }
 
 export type OneTimeTokenKind = "passwordReset" | "emailVerification";
@@ -103,6 +117,13 @@ export interface AuthStore {
     exceptSessionId?: string,
   ): Promise<number>;
   listActiveSessions(userId: string, now: Date): Promise<SessionRecord[]>;
+
+  createRefreshToken(token: RefreshTokenRecord): Promise<void>;
+  findRefreshToken(tokenHash: string): Promise<RefreshTokenRecord | null>;
+  /** Atomic conditional consume: marks the token used only if it is unused (JWT-REFRESH-003). */
+  consumeRefreshToken(id: string, now: Date): Promise<boolean>;
+  /** Marks every unused refresh token of the session used. */
+  useSessionRefreshTokens(sessionId: string, now: Date): Promise<void>;
 
   createToken(token: OneTimeTokenRecord): Promise<void>;
   findToken(kind: OneTimeTokenKind, tokenHash: string): Promise<OneTimeTokenRecord | null>;

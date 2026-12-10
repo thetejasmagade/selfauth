@@ -1,6 +1,7 @@
 /* eslint-disable no-console */
 import { createApp } from "./app.ts";
 import { createAuth } from "./auth/index.ts";
+import { TokenKeyError } from "./auth/core/tokens.ts";
 import { createLogger } from "./auth/core/logger.ts";
 import { localDevelopmentConfig } from "./config/dev-config.ts";
 import { EnvError, loadEnv } from "./config/env.ts";
@@ -27,6 +28,8 @@ try {
     ...(rateLimitStore ? { rateLimitStore } : {}),
     ...(env.csrfSecret ? { csrfSecret: env.csrfSecret } : {}),
     ...(env.csrfSecretPrevious ? { csrfSecretPrevious: env.csrfSecretPrevious } : {}),
+    tokenSigningKey: env.tokenSigningKey,
+    tokenSigningKeyPrevious: env.tokenSigningKeyPrevious,
   });
   const app = createApp({
     env,
@@ -44,7 +47,7 @@ try {
     console.log(`Listening on http://localhost:${env.port}`);
   });
 } catch (error) {
-  if (error instanceof EnvError) {
+  if (error instanceof EnvError || error instanceof TokenKeyError) {
     console.error(error.message);
     process.exit(1);
   }

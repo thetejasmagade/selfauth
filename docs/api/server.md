@@ -26,6 +26,8 @@ const auth = createAuth({
   csrfSecret,           // optional: Buffer ≥ 32 bytes, required for csrf mode "token"
   csrfSecretPrevious,   // optional: accepted during secret rotation
   clock,                // optional: for tests (ManualClock)
+  tokenSigningKey,      // token profile (Express): SELFAUTH_TOKEN_SIGNING_KEY, a private JWK
+  tokenSigningKeyPrevious, // optional: SELFAUTH_TOKEN_SIGNING_KEY_PREVIOUS, verify-only
 });
 app.use(auth.middleware);                    // CORS, session, CSRF: before your routes
 app.use(config.http.basePath, auth.router);  // the /auth routes
@@ -34,7 +36,10 @@ app.use(auth.errorHandler);                  // after your routes
 ```
 
 In production, `createAuth` throws unless the session cookie is `secure` and
-`appBaseUrl` uses https.
+`appBaseUrl` uses https. With `authentication.tokens.enabled`, it also throws
+(`TokenKeyError`) when the signing key is missing, isn't a private key, doesn't
+match `tokens.algorithm` or is weaker than P-256, Ed25519 or 2048-bit RSA
+(JWT-KEY-002). The token profile is Express-only for now.
 
 ## `Auth`
 
@@ -51,6 +56,7 @@ In production, `createAuth` throws unless the session cookie is `secure` and
 | `policies` | `PolicyRegistry`: `policies.register(type, policy)` registers a resource policy. |
 | `service` | `AuthService`, the framework-neutral core behind the routes (register, login, sessions, tokens, admin operations). Use it for custom flows, such as an admin UI calling `service.setAccountState`. |
 | `hasher` | The configured Argon2id `PasswordHasher` (for example, to hash a seeded admin password). |
+| `tokens` | Express, token profile: `AccessTokens` (issue and verify access tokens, `tokens.keys.jwks()`), or `undefined` when `authentication.tokens.enabled` is off. Guards and `context(res)` already accept bearer tokens; `context(res).transport` is `"cookie"` or `"bearer"`. |
 
 ## Fastify
 

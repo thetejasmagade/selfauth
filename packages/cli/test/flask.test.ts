@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -214,11 +214,13 @@ describe("the reference application and its generated defaults agree", () => {
     const manifest = JSON.parse(
       await readFile(join(REPO, REFERENCE, "selfauth.manifest.json"), "utf8"),
     );
-    const sql = await readFile(
-      join(REPO, REFERENCE, "db/migrations/20261116085533_selfauth_init/migration.sql"),
-      "utf8",
+    const dir = join(REPO, REFERENCE, "db/migrations");
+    const names = (await readdir(dir)).sort();
+    expect(manifest.ownedResources.migrations).toEqual(names);
+    const sql = await Promise.all(
+      names.map((name) => readFile(join(dir, name, "migration.sql"), "utf8")),
     );
-    const created = createdObjects(sql);
+    const created = createdObjects(sql.join("\n"));
     expect([...manifest.ownedResources.tables].sort()).toEqual([...created.tables].sort());
     expect([...manifest.ownedResources.types].sort()).toEqual([...created.types].sort());
   });

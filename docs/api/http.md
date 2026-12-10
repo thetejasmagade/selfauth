@@ -59,8 +59,38 @@ below matches the routes the server actually registers.
 | `DELETE /auth/admin/users/:id/roles/:role` | — | `204` | Same as assigning, plus `CONFLICT` (removing the last admin) |
 
 `user` is `{ id, email, emailVerified, state, roles, permissions }`. It never
-includes credentials. Admin routes need a recent password entry, within
+includes credentials. Each entry of `sessions` also has `kind`: `cookie` or
+`token` (Express). Admin routes need a recent password entry, within
 `authorization.reauthenticationWindowMinutes` (AUTHZ-ADMIN-004).
+
+## Access tokens (Express)
+
+With `authentication.tokens.enabled`, the Express server also issues JWT access
+tokens and refresh tokens for native apps, command-line tools and other services
+([TOKEN_PROFILE.md](../../packages/spec/specs/TOKEN_PROFILE.md), [guide](../../website/reference/access-tokens.md)).
+These routes exist only while the profile is on; otherwise they are `404 NOT_FOUND`.
+Fastify, Next.js, Gin and Flask follow in later releases.
+
+| Method | Path | Body | Success |
+| --- | --- | --- | --- |
+| POST | `/auth/token` | `{ email, password }` | `200 {tokenType:"Bearer", accessToken, expiresIn, refreshToken, user}` |
+| POST | `/auth/token/refresh` | `{ refreshToken }` | `200 {tokenType, accessToken, expiresIn, refreshToken}`; the old refresh token is used up |
+| POST | `/auth/token/revoke` | `{ refreshToken }` | `204`, whatever the token (its session is revoked) |
+| GET | `/auth/.well-known/jwks.json` | — | `200 {keys}`, the public signing keys, `Cache-Control: public, max-age=300` |
+
+- Send the access token as `Authorization: Bearer <accessToken>` to any route
+  above or your own protected routes. A request with an `Authorization` header is
+  judged by that header alone: an invalid token is `401 UNAUTHENTICATED` (with
+  `WWW-Authenticate: Bearer error="invalid_token"`), never a fallback to the cookie.
+- Bearer requests need no CSRF header. The token routes refuse browser requests
+  (an `Origin` header, or `Sec-Fetch-Site` other than `none`) with `403 CSRF_FAILED`
+  unless the origin is in `tokens.allowedBrowserOrigins`.
+- `POST /auth/password/change` with a bearer token keeps the token session and
+  returns `200 {status:"changed", tokenType, accessToken, expiresIn, refreshToken}`.
+  `logout` with a bearer token revokes that session and sends no cookie.
+- Every refresh failure (unknown, used, expired or revoked) is the same
+  `401 UNAUTHENTICATED`. Presenting a used refresh token revokes its session.
+  `token/refresh` is rate limited per address (`rateLimit.tokenRefresh`).
 
 ## Email links
 

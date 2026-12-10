@@ -60,6 +60,10 @@ export async function createTestDatabase(): Promise<TestDatabase> {
           const sessions = await mongo.sessions.find().sort({ createdAt: 1 }).lean();
           return sessions.map(({ _id, ...s }) => ({ id: _id, ...s }));
         }
+        case "refreshToken": {
+          const tokens = await mongo.refreshTokens.find().sort({ createdAt: 1 }).lean();
+          return tokens.map(({ _id, ...t }) => ({ id: _id, ...t }));
+        }
         case "passwordResetToken":
         case "emailVerificationToken": {
           const kind = entity === "passwordResetToken" ? "passwordReset" : "emailVerification";

@@ -15,9 +15,11 @@ import {
   type AuthStore,
   type OneTimeTokenKind,
   type SecurityEventRecord,
+  type SessionKind,
   type SessionRecord,
   type UserRecord,
 } from "./store.ts";
+import { newRefreshToken, REFRESH_TOKEN_PREFIX, type AccessTokens } from "./tokens.ts";
 
 /** Per-request facts the service needs; supplied by the transport adapter. */
 export interface RequestContext {
@@ -30,6 +32,17 @@ export interface RequestContext {
 export interface AuthContext extends Subject {
   session: SessionRecord;
   user: UserRecord;
+  /** How the request authenticated: the session cookie, or a bearer access token (TOKEN_PROFILE). */
+  transport: "cookie" | "bearer";
+}
+
+/** Token profile: what token login, refresh and a bearer password change return (TOKEN_PROFILE §10). */
+export interface TokenPair {
+  tokenType: "Bearer";
+  accessToken: string;
+  /** Lifetime of the access token in seconds. */
+  expiresIn: number;
+  refreshToken: string;
 }
 
 /** A newly created session. `token` goes only into the cookie (AUTHN-SESS-001). */
@@ -59,7 +72,12 @@ export interface AuthServiceDeps {
   limiter: RateLimiter;
   /** Absolute base URL for email links; never derived from request headers (AUTHN-VERIFY-009). */
   appBaseUrl: URL;
+  /** Token profile; present only when `authentication.tokens.enabled` is true. */
+  tokens?: AccessTokens | undefined;
 }
+
+/** Refresh rate limit when `rateLimit.tokenRefresh` is not configured (CONFIGURATION_SPEC). */
+const DEFAULT_REFRESH_LIMIT: LimitRule = { limit: 60, windowSeconds: 60 };
 
 const ADMIN_TRANSITIONS: Readonly<Record<AccountState, readonly AccountState[]>> = {
   pending: ["disabled", "deleted"],
@@ -213,7 +231,11 @@ export class AuthService {
     );
   }
 
-  private async createSession(user: UserRecord, ctx: RequestContext): Promise<IssuedSession> {
+  private async createSession(
+    user: UserRecord,
+    ctx: RequestContext,
+    kind: SessionKind = "cookie",
+  ): Promise<IssuedSession> {
     const now = this.now();
     const { idleTimeoutMinutes, absoluteTimeoutMinutes } = this.cfg.sessions;
     const absoluteExpiresAt = new Date(now.getTime() + absoluteTimeoutMinutes * MINUTE_MS);
@@ -223,6 +245,8 @@ export class AuthService {
     const token = randomToken();
     const session: SessionRecord = {
       id: randomUUID(),
+      kind,
+      // A token session stores the hash of a value nobody ever receives (TOKEN_PROFILE §9).
       tokenHash: sha256(token),
       userId: user.id,
       createdAt: now,
@@ -396,6 +420,27 @@ export class AuthService {
     presentedToken: string | undefined,
     ctx: RequestContext,
   ): Promise<{ user: PublicUser; issued: IssuedSession }> {
+    const user = await this.checkLogin(input, ctx, {});
+    // Never adopt a client-supplied session; revoke whatever was presented (AUTHN-LOGIN-005).
+    if (presentedToken) {
+      const previous = await this.deps.store.findSessionByTokenHash(sha256(presentedToken));
+      if (previous && !previous.revokedAt)
+        await this.deps.store.revokeSession(previous.id, "rotated", this.now());
+    }
+    const issued = await this.createSession(user, ctx);
+    await this.event("auth.login.succeeded", "success", ctx, { userId: user.id });
+    return { user: await this.publicUser(user), issued };
+  }
+
+  /**
+   * The login rules both transports share (AUTHN-LOGIN-*, JWT-LOGIN-001/002): the same rate-limit
+   * counters, the same failures and the same events. Returns the active user.
+   */
+  private async checkLogin(
+    input: { email?: unknown; password?: unknown },
+    ctx: RequestContext,
+    metadata: SecurityEventRecord["metadata"],
+  ): Promise<UserRecord> {
     const { normalized } = this.requireEmail(input.email);
     const password = this.requireString(input.password, "password");
     const rules = this.cfg.rateLimit.login;
@@ -418,7 +463,10 @@ export class AuthService {
     }
 
     if (!user || !verified) {
-      await this.event("auth.login.failed", "failure", ctx, { userId: user?.id ?? null });
+      await this.event("auth.login.failed", "failure", ctx, {
+        userId: user?.id ?? null,
+        metadata,
+      });
       fail("INVALID_CREDENTIALS"); // AUTHN-LOGIN-002
     }
 
@@ -428,7 +476,7 @@ export class AuthService {
     if (user.state !== "active") {
       await this.event("auth.login.failed", "failure", ctx, {
         userId: user.id,
-        metadata: { reason: user.state },
+        metadata: { ...metadata, reason: user.state },
       });
       fail(user.state === "pending" ? "EMAIL_NOT_VERIFIED" : "ACCOUNT_UNAVAILABLE");
     }
@@ -436,36 +484,55 @@ export class AuthService {
     if (storedHash && hasher.needsRehash(storedHash)) {
       await store.setPasswordHash(user.id, await hasher.hash(password), this.now()); // SEC-HASH-004
     }
-
-    // Never adopt a client-supplied session; revoke whatever was presented (AUTHN-LOGIN-005).
-    if (presentedToken) {
-      const previous = await store.findSessionByTokenHash(sha256(presentedToken));
-      if (previous && !previous.revokedAt)
-        await store.revokeSession(previous.id, "rotated", this.now());
-    }
-    const issued = await this.createSession(user, ctx);
-    await this.event("auth.login.succeeded", "success", ctx, { userId: user.id });
-    return { user: await this.publicUser(user), issued };
+    return user;
   }
 
   // ───────────────────────────── sessions ─────────────────────────────
 
-  /** Validates a session token (AUTHN-SESS-003…006). Returns null when unauthenticated. */
+  /** Validates a session cookie token (AUTHN-SESS-003…006). Returns null when unauthenticated. */
   async authenticate(token: string | undefined): Promise<AuthContext | null> {
     if (!token) return null;
-    const { store } = this.deps;
-    const session = await store.findSessionByTokenHash(sha256(token));
+    const session = await this.deps.store.findSessionByTokenHash(sha256(token));
+    // Cookie authentication accepts only cookie sessions (JWT-REFRESH-007).
+    if (!session || session.kind !== "cookie") return null;
+    return this.sessionContext(session, "cookie");
+  }
+
+  /**
+   * Validates a bearer access token (JWT-VERIFY-001…004): the token itself, then the session its
+   * `sid` names, which must be a valid token session of `sub`. Returns null when unauthenticated.
+   */
+  async authenticateBearer(token: string): Promise<AuthContext | null> {
+    const claims = this.deps.tokens?.verify(token);
+    if (!claims) return null;
+    const session = await this.deps.store.findSessionById(claims.sid);
+    if (!session || session.kind !== "token" || session.userId !== claims.sub) return null;
+    return this.sessionContext(session, "bearer");
+  }
+
+  /** Whether the token profile is on (JWT-SCOPE-001). */
+  get tokensEnabled(): boolean {
+    return this.deps.tokens !== undefined;
+  }
+
+  /** The session's user when the session is valid now (AUTHN-SESS-003, IDENT-STATE-004). */
+  private async activeSessionUser(session: SessionRecord): Promise<UserRecord | null> {
     const now = this.now();
-    if (
-      !session ||
-      session.revokedAt ||
-      now >= session.idleExpiresAt ||
-      now >= session.absoluteExpiresAt
-    ) {
+    if (session.revokedAt || now >= session.idleExpiresAt || now >= session.absoluteExpiresAt) {
       return null;
     }
-    const user = await store.findUserById(session.userId);
-    if (!user || user.state !== "active") return null; // IDENT-STATE-004
+    const user = await this.deps.store.findUserById(session.userId);
+    return user && user.state === "active" ? user : null;
+  }
+
+  private async sessionContext(
+    session: SessionRecord,
+    transport: AuthContext["transport"],
+  ): Promise<AuthContext | null> {
+    const { store } = this.deps;
+    const user = await this.activeSessionUser(session);
+    if (!user) return null;
+    const now = this.now();
 
     const sinceTouch = now.getTime() - session.lastSeenAt.getTime();
     if (sinceTouch >= this.cfg.sessions.touchIntervalSeconds * 1000) {
@@ -484,7 +551,7 @@ export class AuthService {
     // Roles and permissions are read on every request (AUTHZ-CORE-006).
     const roles = await store.getUserRoles(user.id);
     const permissions = new Set(await store.getRolePermissions(roles));
-    return { session, user, userId: user.id, roles, permissions };
+    return { session, user, userId: user.id, roles, permissions, transport };
   }
 
   async logout(token: string | undefined, ctx: RequestContext): Promise<void> {
@@ -493,6 +560,12 @@ export class AuthService {
     if (!session || session.revokedAt) return;
     await this.deps.store.revokeSession(session.id, "logout", this.now());
     await this.event("auth.logout", "success", ctx, { userId: session.userId });
+  }
+
+  /** Logout with a bearer token: revokes that token's session (JWT-OPS-002). */
+  async logoutSession(auth: AuthContext, ctx: RequestContext): Promise<void> {
+    await this.deps.store.revokeSession(auth.session.id, "logout", this.now());
+    await this.event("auth.logout", "success", ctx, { userId: auth.userId });
   }
 
   async logoutAll(auth: AuthContext, ctx: RequestContext): Promise<void> {
@@ -516,6 +589,7 @@ export class AuthService {
     const sessions = await this.deps.store.listActiveSessions(auth.userId, this.now());
     return sessions.map((s) => ({
       id: s.id,
+      kind: s.kind, // JWT-OPS-005
       current: s.id === auth.session.id,
       createdAt: s.createdAt.toISOString(),
       lastSeenAt: s.lastSeenAt.toISOString(),
@@ -531,6 +605,129 @@ export class AuthService {
       userId: auth.userId,
       metadata: { sessionId: session.id },
     });
+  }
+
+  // ─────────────────────────── token profile ───────────────────────────
+
+  private requireTokens(): AccessTokens {
+    const { tokens } = this.deps;
+    if (!tokens) fail("NOT_FOUND"); // JWT-SCOPE-001
+    return tokens;
+  }
+
+  private async issueTokenPair(user: UserRecord, session: SessionRecord): Promise<TokenPair> {
+    const tokens = this.requireTokens();
+    const refreshToken = newRefreshToken();
+    await this.deps.store.createRefreshToken({
+      id: randomUUID(),
+      sessionId: session.id,
+      tokenHash: sha256(refreshToken), // JWT-REFRESH-001
+      createdAt: this.now(),
+      usedAt: null,
+    });
+    const claims = tokens.claimsConfig;
+    let roles: string[] | undefined;
+    let permissions: string[] | undefined;
+    if (claims.roles) {
+      // A snapshot for external verifiers only (JWT-AT-006, JWT-VERIFY-005).
+      roles = [...(await this.deps.store.getUserRoles(user.id))].sort();
+      permissions = [...(await this.deps.store.getRolePermissions(roles))].sort();
+    }
+    const accessToken = tokens.issue({
+      sub: user.id,
+      sid: session.id,
+      email: claims.email && user.email ? user.email : undefined,
+      roles,
+      permissions,
+    });
+    return { tokenType: "Bearer", accessToken, expiresIn: tokens.ttlSeconds, refreshToken };
+  }
+
+  /** Token login (JWT-LOGIN-001…003): the login rules, then a token session and a token pair. */
+  async tokenLogin(
+    input: { email?: unknown; password?: unknown },
+    ctx: RequestContext,
+  ): Promise<TokenPair & { user: PublicUser }> {
+    this.requireTokens();
+    const transport = { transport: "token" };
+    const user = await this.checkLogin(input, ctx, transport);
+    const { session } = await this.createSession(user, ctx, "token");
+    const pair = await this.issueTokenPair(user, session);
+    await this.event("auth.login.succeeded", "success", ctx, {
+      userId: user.id,
+      metadata: transport,
+    });
+    return { ...pair, user: await this.publicUser(user) };
+  }
+
+  /** Records reuse of a refresh token and revokes its session (JWT-REFRESH-004). */
+  private async refreshTokenReused(
+    session: SessionRecord | null,
+    ctx: RequestContext,
+  ): Promise<void> {
+    if (!session) return;
+    if (!session.revokedAt)
+      await this.deps.store.revokeSession(session.id, "token_reuse", this.now());
+    await this.event("auth.token.reuse_detected", "failure", ctx, {
+      userId: session.userId,
+      metadata: { sessionId: session.id },
+    });
+  }
+
+  /**
+   * Exchanges a refresh token for a new pair (JWT-REFRESH-002…005, 008). Every failure is the same
+   * UNAUTHENTICATED.
+   */
+  async refresh(input: { refreshToken?: unknown }, ctx: RequestContext): Promise<TokenPair> {
+    this.requireTokens();
+    const rule = this.cfg.rateLimit.tokenRefresh?.perAddress ?? DEFAULT_REFRESH_LIMIT;
+    await this.limit(`refresh:addr:${ctx.ipAddress}`, rule, ctx);
+    const { store } = this.deps;
+    const raw = typeof input.refreshToken === "string" ? input.refreshToken : "";
+    const record = raw.startsWith(REFRESH_TOKEN_PREFIX)
+      ? await store.findRefreshToken(sha256(raw))
+      : null;
+    if (!record) fail("UNAUTHENTICATED");
+    const session = await store.findSessionById(record.sessionId);
+    if (record.usedAt) {
+      await this.refreshTokenReused(session, ctx);
+      fail("UNAUTHENTICATED");
+    }
+    const user = session && session.kind === "token" ? await this.activeSessionUser(session) : null;
+    if (!session || !user) fail("UNAUTHENTICATED");
+    const now = this.now();
+    // Of concurrent refreshes with one token exactly one wins; the others count as reuse (JWT-REFRESH-003).
+    if (!(await store.consumeRefreshToken(record.id, now))) {
+      await this.refreshTokenReused(session, ctx);
+      fail("UNAUTHENTICATED");
+    }
+    // Sliding idle expiry, never beyond the absolute expiry (JWT-REFRESH-002).
+    const idleExpiresAt = new Date(
+      Math.min(
+        now.getTime() + this.cfg.sessions.idleTimeoutMinutes * MINUTE_MS,
+        session.absoluteExpiresAt.getTime(),
+      ),
+    );
+    await store.touchSession(session.id, now, idleExpiresAt);
+    return this.issueTokenPair(user, session);
+  }
+
+  /** Revokes the refresh token's session; the same outcome for every input (JWT-REFRESH-006). */
+  async revokeToken(input: { refreshToken?: unknown }, ctx: RequestContext): Promise<void> {
+    this.requireTokens();
+    const { store } = this.deps;
+    const raw = typeof input.refreshToken === "string" ? input.refreshToken : "";
+    if (!raw.startsWith(REFRESH_TOKEN_PREFIX)) return;
+    const record = await store.findRefreshToken(sha256(raw));
+    const session = record ? await store.findSessionById(record.sessionId) : null;
+    if (!session || session.kind !== "token" || session.revokedAt) return;
+    await store.revokeSession(session.id, "logout", this.now());
+    await this.event("auth.logout", "success", ctx, { userId: session.userId });
+  }
+
+  /** The JWKS document (JWT-KEY-004). */
+  jwks() {
+    return this.requireTokens().keys.jwks();
   }
 
   // ─────────────────────────── email verification ───────────────────────────
@@ -591,6 +788,34 @@ export class AuthService {
     input: { currentPassword?: unknown; newPassword?: unknown },
     ctx: RequestContext,
   ): Promise<IssuedSession> {
+    return this.applyPasswordChange(auth, input, ctx, async (now) => {
+      // AUTHN-PWCHG-003: other sessions revoked; the current one is replaced.
+      await this.deps.store.revokeSession(auth.session.id, "rotated", now);
+      return this.createSession(auth.user, ctx);
+    });
+  }
+
+  /**
+   * Password change with a bearer token (JWT-OPS-003): the token session stays, every other session
+   * is revoked, the current refresh token is used up, and a new pair is returned.
+   */
+  async changePasswordWithToken(
+    auth: AuthContext,
+    input: { currentPassword?: unknown; newPassword?: unknown },
+    ctx: RequestContext,
+  ): Promise<TokenPair> {
+    return this.applyPasswordChange(auth, input, ctx, async (now) => {
+      await this.deps.store.useSessionRefreshTokens(auth.session.id, now);
+      return this.issueTokenPair(auth.user, auth.session);
+    });
+  }
+
+  private async applyPasswordChange<T>(
+    auth: AuthContext,
+    input: { currentPassword?: unknown; newPassword?: unknown },
+    ctx: RequestContext,
+    replaceCurrent: (now: Date) => Promise<T>,
+  ): Promise<T> {
     await this.verifyCurrentPassword(auth, input.currentPassword, ctx);
     const next = checkPasswordPolicy(
       input.newPassword,
@@ -600,10 +825,8 @@ export class AuthService {
     const { store } = this.deps;
     const now = this.now();
     await store.setPasswordHash(auth.userId, await this.deps.hasher.hash(next), now);
-    // AUTHN-PWCHG-003: other sessions revoked; the current one is replaced.
     await store.revokeUserSessions(auth.userId, "password_changed", now, auth.session.id);
-    await store.revokeSession(auth.session.id, "rotated", now);
-    const issued = await this.createSession(auth.user, ctx);
+    const issued = await replaceCurrent(now);
     await store.invalidateUserTokens(auth.userId, "passwordReset", now); // AUTHN-PWCHG-004
     await this.deps.limiter.reset(`pwchg:acct:${auth.userId}`);
     await this.event("password.changed", "success", ctx, { userId: auth.userId });

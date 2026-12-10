@@ -38,8 +38,17 @@ enum SessionRevokedReason {
   state_changed
   admin
   rotated
+  token_reuse
 
   @@map("auth_session_revoked_reason")
+}
+
+/// `token` sessions come from token login (TOKEN_PROFILE.md) and are never accepted as a cookie.
+enum SessionKind {
+  cookie
+  token
+
+  @@map("auth_session_kind")
 }
 
 enum EventOutcome {
@@ -60,10 +69,10 @@ model AuthUser {
   updatedAt       DateTime     @map("updated_at") @db.Timestamptz(3)
   deletedAt       DateTime?    @map("deleted_at") @db.Timestamptz(3)
 
-  credentials AuthCredential[]
-  sessions    AuthSession[]
-  roles       AuthUserRole[]
-  resetTokens AuthPasswordResetToken[]
+  credentials  AuthCredential[]
+  sessions     AuthSession[]
+  roles        AuthUserRole[]
+  resetTokens  AuthPasswordResetToken[]
   verifyTokens AuthEmailVerificationToken[]
 
   @@map("auth_users")
@@ -99,12 +108,29 @@ model AuthSession {
   ipAddress         String?               @map("ip_address") @db.VarChar(64)
   userAgent         String?               @map("user_agent") @db.VarChar(512)
   reauthenticatedAt DateTime?             @map("reauthenticated_at") @db.Timestamptz(3)
+  /// Token profile (TOKEN_PROFILE.md); NULL counts as `cookie`. Nullable so the migration only adds a column.
+  kind              SessionKind?          @default(cookie)
 
-  user AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user          AuthUser           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens AuthRefreshToken[]
 
   @@index([userId])
   @@index([absoluteExpiresAt])
   @@map("auth_sessions")
+}
+
+/// Token profile: single-use refresh tokens, stored as SHA-256 hashes (JWT-REFRESH-001).
+model AuthRefreshToken {
+  id        String    @id @db.Uuid
+  sessionId String    @map("session_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  createdAt DateTime  @map("created_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+
+  session AuthSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@map("auth_refresh_tokens")
 }
 
 model AuthRole {

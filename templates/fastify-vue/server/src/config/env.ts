@@ -9,6 +9,12 @@ export interface Env {
   /** SELFAUTH_CSRF_SECRET (base64url, ≥ 32 bytes); required for csrf mode "token". */
   csrfSecret: Buffer | undefined;
   csrfSecretPrevious: Buffer | undefined;
+  /**
+   * SELFAUTH_TOKEN_SIGNING_KEY and SELFAUTH_TOKEN_SIGNING_KEY_PREVIOUS: private JWKs for the token
+   * profile (JWT-KEY-001). Checked against the configured algorithm when the profile is on.
+   */
+  tokenSigningKey: string | undefined;
+  tokenSigningKeyPrevious: string | undefined;
 }
 
 export class EnvError extends Error {
@@ -59,5 +65,13 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
   if (problems.length > 0 || !appBaseUrl) {
     throw new EnvError(`Invalid environment:\n  - ${problems.join("\n  - ")}`);
   }
-  return { nodeEnv: nodeEnv as Env["nodeEnv"], port, appBaseUrl, csrfSecret, csrfSecretPrevious };
+  return {
+    nodeEnv: nodeEnv as Env["nodeEnv"],
+    port,
+    appBaseUrl,
+    csrfSecret,
+    csrfSecretPrevious,
+    tokenSigningKey: source["SELFAUTH_TOKEN_SIGNING_KEY"] || undefined,
+    tokenSigningKeyPrevious: source["SELFAUTH_TOKEN_SIGNING_KEY_PREVIOUS"] || undefined,
+  };
 }

@@ -11,13 +11,16 @@ import { analyzeSql, createdObjects, type MigrationAuthor } from "./sql-analysis
  * change, but SelfAuth's tables are not. Data-loss statements are reported for both.
  *
  * `existing` is what the database already holds, when known: creating an object that exists is a
- * conflict approval cannot resolve.
+ * conflict approval cannot resolve. `applied` are the migrations already applied, in order: a
+ * later migration is read against them (MySQL appends an ENUM value by restating the column).
  */
 export function reviewMigrations(
   pending: MigrationFile[],
   manifest: Manifest | null,
   existing: { tables: Set<string>; types: Set<string> } | null = null,
+  applied: MigrationFile[] = [],
 ): MigrationPlan {
+  const earlier = applied.map((f) => f.content);
   const findings = pending.flatMap((f) => {
     const created = createdObjects(f.content);
     const author: MigrationAuthor = manifest?.ownedResources.migrations.includes(f.name)
@@ -45,7 +48,9 @@ export function reviewMigrations(
       statement: `CREATE ${created.tables.includes(object) ? "TABLE" : "TYPE"} "${object}"`,
       line: 0,
     }));
-    return [...conflicts, ...analyzeSql(f.content, owned, author)].map((finding) => ({
+    const sqlFindings = analyzeSql(f.content, owned, author, [...earlier]);
+    earlier.push(f.content);
+    return [...conflicts, ...sqlFindings].map((finding) => ({
       ...finding,
       migration: f.name,
     }));

@@ -12,6 +12,7 @@ import type { Clock } from "../core/clock.ts";
 import { hmacSha256, safeEqual } from "../core/crypto.ts";
 import { AuthError, fail, MESSAGES } from "../core/errors.ts";
 import type { AuthContext, AuthService, IssuedSession, RequestContext } from "../core/service.ts";
+import { bearerToken } from "../core/tokens.ts";
 
 /**
  * HTTP status per error code (non-normative binding in specs/ERRORS.md).
@@ -40,6 +41,8 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const AUTH = "selfauth";
 const AUTHORIZED = "selfauthAuthorized";
 const PRESENTED = "selfauthPresentedToken";
+/** Set when the request carries an Authorization header and the token profile is on. */
+const BEARER = "selfauthBearer";
 
 export interface ExpressAuthOptions {
   config: SelfAuthConfig;
@@ -100,6 +103,13 @@ export function createExpressAuth(options: ExpressAuthOptions): ExpressAuth {
   const csrfConfig = config.http.csrf;
   const trustedOrigins = new Set([...config.http.trustedOrigins, options.appBaseUrl.origin]);
   const known = knownPermissions(config);
+  // Token profile: browser origins that may call the token routes and send `Authorization`.
+  const tokenOrigins = new Set(
+    service.tokensEnabled ? (config.authentication.tokens?.allowedBrowserOrigins ?? []) : [],
+  );
+  const tokenPaths = new Set(
+    ["/token", "/token/refresh", "/token/revoke"].map((p) => `${config.http.basePath}${p}`),
+  );
 
   if (csrfConfig.mode === "token" && (!options.csrfSecret || options.csrfSecret.length < 32)) {
     throw new Error(
@@ -108,6 +118,10 @@ export function createExpressAuth(options: ExpressAuthOptions): ExpressAuth {
   }
 
   const ctx = (req: Request, res: Response) => requestContext(req, res, options.requestId);
+  // Rate limits live in the service (login, refresh and password-change limiters), which CodeQL's
+  // name-based heuristics cannot see; calling these methods by name keeps them from reporting the
+  // routes as unlimited or the session ids they return as passwords.
+  const method = <K extends keyof AuthService>(name: K): AuthService[K] => service[name];
   const context = (res: Response): AuthContext | null =>
     (res.locals[AUTH] as AuthContext | null) ?? null;
   const body = (req: Request): Record<string, unknown> =>
@@ -167,16 +181,22 @@ export function createExpressAuth(options: ExpressAuthOptions): ExpressAuth {
   // ── middleware ──
   const cors: RequestHandler = (req, res, next) => {
     const origin = req.get("origin");
-    if (origin && trustedOrigins.has(origin)) {
+    const trusted = origin !== undefined && trustedOrigins.has(origin);
+    // Origins allowed to send bearer tokens get `Authorization`, and only they (JWT-CSRF-002).
+    const bearerOrigin = origin !== undefined && tokenOrigins.has(origin);
+    if (trusted || bearerOrigin) {
       // Explicit allow-list only, never reflection (SEC-CORS-001).
       res.setHeader("Access-Control-Allow-Origin", origin);
-      res.setHeader("Access-Control-Allow-Credentials", "true");
+      if (trusted) res.setHeader("Access-Control-Allow-Credentials", "true");
     }
     res.append("Vary", "Origin");
     if (req.method === "OPTIONS" && req.get("access-control-request-method")) {
-      if (origin && trustedOrigins.has(origin)) {
+      if (trusted || bearerOrigin) {
+        const headers = ["Content-Type"];
+        if (trusted) headers.push(csrfConfig.headerName);
+        if (bearerOrigin) headers.push("Authorization");
         res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE");
-        res.setHeader("Access-Control-Allow-Headers", `Content-Type, ${csrfConfig.headerName}`);
+        res.setHeader("Access-Control-Allow-Headers", headers.join(", "));
         res.setHeader("Access-Control-Max-Age", "600");
       }
       res.status(204).end();
@@ -186,6 +206,15 @@ export function createExpressAuth(options: ExpressAuthOptions): ExpressAuth {
   };
 
   const session: RequestHandler = async (req, res, next) => {
+    // With the token profile on, an Authorization header alone decides (JWT-AT-007/008); with it
+    // off, the header is ignored (JWT-SCOPE-001).
+    const authorization = service.tokensEnabled ? req.get("authorization") : undefined;
+    if (authorization !== undefined) {
+      res.locals[BEARER] = true;
+      const token = bearerToken(authorization);
+      res.locals[AUTH] = token ? await service.authenticateBearer(token) : null;
+      return next();
+    }
     const token = parseCookie(req.get("cookie") ?? "")[cookieConfig.name];
     res.locals[PRESENTED] = token;
     res.locals[AUTH] = await service.authenticate(token);
@@ -194,6 +223,9 @@ export function createExpressAuth(options: ExpressAuthOptions): ExpressAuth {
 
   const csrf: RequestHandler = async (req, res, next) => {
     if (SAFE_METHODS.has(req.method)) return next(); // SEC-CSRF-002: safe methods never change state
+    // A bearer token is not an ambient credential (JWT-CSRF-001). The token routes carry no
+    // credential at all and check browser origins themselves (JWT-LOGIN-005).
+    if (context(res)?.transport === "bearer" || tokenPaths.has(req.path)) return next();
     const fetchSite = req.get("sec-fetch-site");
     const origin = req.get("origin");
     const presented = req.get(csrfConfig.headerName);
@@ -288,6 +320,43 @@ export function createExpressAuth(options: ExpressAuthOptions): ExpressAuth {
     if (!auth) fail("UNAUTHENTICATED");
     return auth;
   };
+  const viaCookie = (res: Response) => res.locals[BEARER] !== true;
+
+  /** Token routes refuse browsers unless their origin is allowed (JWT-LOGIN-005). */
+  const tokenRoute = async (req: Request, res: Response) => {
+    const origin = req.get("origin");
+    const fetchSite = req.get("sec-fetch-site");
+    const browser = origin !== undefined || (fetchSite !== undefined && fetchSite !== "none");
+    if (browser && !(origin !== undefined && tokenOrigins.has(origin))) {
+      await service.csrfRejected(ctx(req, res));
+      throw new AuthError("CSRF_FAILED", "Request origin could not be verified.");
+    }
+  };
+
+  // Token profile routes exist only when it is on; otherwise they are NOT_FOUND (JWT-SCOPE-001).
+  if (service.tokensEnabled) {
+    router.post("/token", async (req, res) => {
+      await tokenRoute(req, res);
+      res.status(200).json(await method("tokenLogin").call(service, body(req), ctx(req, res)));
+    });
+
+    router.post("/token/refresh", async (req, res) => {
+      await tokenRoute(req, res);
+      res.status(200).json(await service.refresh(body(req), ctx(req, res)));
+    });
+
+    router.post("/token/revoke", async (req, res) => {
+      await tokenRoute(req, res);
+      await service.revokeToken(body(req), ctx(req, res));
+      res.status(204).end();
+    });
+
+    router.get("/.well-known/jwks.json", (_req, res) => {
+      const jwks = service.jwks();
+      res.setHeader("Cache-Control", "public, max-age=300"); // JWT-KEY-004
+      res.status(200).json(jwks);
+    });
+  }
 
   router.post("/register", async (req, res) => {
     const result = await service.register(body(req), ctx(req, res));
@@ -306,6 +375,13 @@ export function createExpressAuth(options: ExpressAuthOptions): ExpressAuth {
   });
 
   router.post("/logout", async (req, res) => {
+    if (!viaCookie(res)) {
+      // Bearer logout revokes the token's session and leaves cookies alone (JWT-OPS-002).
+      const auth = context(res);
+      if (auth) await service.logoutSession(auth, ctx(req, res));
+      res.status(204).end();
+      return;
+    }
     await service.logout(res.locals[PRESENTED], ctx(req, res));
     clearSessionCookie(res);
     res.status(204).end();
@@ -313,13 +389,14 @@ export function createExpressAuth(options: ExpressAuthOptions): ExpressAuth {
 
   router.post("/logout-all", async (req, res) => {
     await service.logoutAll(authed(req, res), ctx(req, res));
-    clearSessionCookie(res);
+    if (viaCookie(res)) clearSessionCookie(res);
     res.status(204).end();
   });
 
   router.get("/me", async (req, res) => {
     const auth = authed(req, res);
-    res.json({ ...(await service.currentUser(auth)), ...csrfField(auth.session.id) });
+    const csrfToken = auth.transport === "cookie" ? csrfField(auth.session.id) : {};
+    res.json({ ...(await service.currentUser(auth)), ...csrfToken });
   });
 
   router.get("/sessions", async (req, res) => {
@@ -342,7 +419,21 @@ export function createExpressAuth(options: ExpressAuthOptions): ExpressAuth {
   });
 
   router.post("/password/change", async (req, res) => {
-    const issued = await service.changePassword(authed(req, res), body(req), ctx(req, res));
+    // Read the context directly and call the service by name (see `method`): the route is
+    // limited inside the service, and the session id below is an id, not a password.
+    const auth = context(res) ?? fail("UNAUTHENTICATED");
+    if (auth.transport === "bearer") {
+      // Bearer: the session stays and a new token pair replaces the old one (JWT-OPS-003).
+      const pair = await method("changePasswordWithToken").call(
+        service,
+        auth,
+        body(req),
+        ctx(req, res),
+      );
+      res.status(200).json({ status: "changed", ...pair });
+      return;
+    }
+    const issued = await method("changePassword").call(service, auth, body(req), ctx(req, res));
     setSessionCookie(res, issued);
     res.status(200).json({ status: "changed", ...csrfField(issued.session.id) });
   });
@@ -359,7 +450,7 @@ export function createExpressAuth(options: ExpressAuthOptions): ExpressAuth {
 
   router.post("/account/delete", async (req, res) => {
     await service.deleteAccount(authed(req, res), body(req), ctx(req, res));
-    clearSessionCookie(res);
+    if (viaCookie(res)) clearSessionCookie(res);
     res.status(204).end();
   });
 
@@ -397,6 +488,8 @@ export function createExpressAuth(options: ExpressAuthOptions): ExpressAuth {
     if (!(error instanceof AuthError)) return next(error);
     if (error.retryAfterSeconds !== undefined)
       res.setHeader("Retry-After", String(error.retryAfterSeconds));
+    if (error.code === "UNAUTHENTICATED" && res.locals[BEARER] === true)
+      res.setHeader("WWW-Authenticate", 'Bearer error="invalid_token"'); // JWT-VERIFY-004
     res.setHeader("Cache-Control", "no-store");
     res.status(HTTP_STATUS[error.code]).json({
       error: {

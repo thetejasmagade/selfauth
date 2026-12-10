@@ -161,6 +161,7 @@ export function analyzeSql(
   sql: string,
   owned?: { tables: string[]; types: string[] },
   author: MigrationAuthor = "selfauth",
+  earlier: string[] = [],
 ): SqlFinding[] {
   const findings: SqlFinding[] = [];
   const ownedNames = owned
@@ -210,8 +211,12 @@ export function analyzeSql(
         add("drop_column", "destructive", table, statement, line);
       if (/\bALTER\s+(?:COLUMN\s+)?\S+\s+(?:SET\s+DATA\s+)?TYPE\b/i.test(actions))
         add("alter_column_type", "destructive", table, statement, line);
-      // MySQL changes a column's type or name with MODIFY and CHANGE.
-      if (/\b(?:MODIFY|CHANGE)\s+(?:COLUMN\s+)?/i.test(actions))
+      // MySQL changes a column's type or name with MODIFY and CHANGE. Appending values to an
+      // ENUM column, the only way MySQL adds an enum value, is additive.
+      if (
+        /\b(?:MODIFY|CHANGE)\s+(?:COLUMN\s+)?/i.test(actions) &&
+        !onlyAppendsEnumValues(table, actions, earlier)
+      )
         add("alter_column_type", "destructive", table, statement, line);
       if (/\bSET\s+NOT\s+NULL\b/i.test(actions))
         add("set_not_null", "risky", table, statement, line);
@@ -243,4 +248,86 @@ export function createdObjects(sql: string): { tables: string[]; types: string[]
     if (ty) types.push(unquote(ty[1]!));
   }
   return { tables, types };
+}
+
+/** Splits on commas outside parentheses and quotes. */
+function splitTopLevel(text: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let quote: string | null = null;
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quote) {
+      if (ch === quote) quote = null;
+    } else if (ch === "'" || ch === "`" || ch === '"') quote = ch;
+    else if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+    else if (ch === "," && depth === 0) {
+      parts.push(text.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  parts.push(text.slice(start).trim());
+  return parts.filter((p) => p !== "");
+}
+
+const COLUMN = new RegExp(String.raw`^(${IDENT})\s+([\s\S]+)$`);
+const ADD_OR_MODIFY = new RegExp(
+  String.raw`^(ADD|MODIFY)\s+(?:COLUMN\s+)?(${IDENT})\s+([\s\S]+)$`,
+  "i",
+);
+
+/** A column's latest definition (`ENUM('a') NULL`) in earlier MySQL migrations, if any. */
+function earlierDefinition(table: string, column: string, earlier: string[]): string | null {
+  let found: string | null = null;
+  for (const sql of earlier) {
+    for (const { statement } of splitStatements(sql)) {
+      const create = new RegExp(
+        String.raw`^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?${QUALIFIED}\s*\(`,
+        "i",
+      ).exec(statement);
+      if (create && unquote(create[1]!) === table) {
+        const body = statement.slice(create[0].length, statement.lastIndexOf(")"));
+        for (const part of splitTopLevel(body)) {
+          const m = COLUMN.exec(part);
+          if (m && unquote(m[1]!) === column) found = m[2]!;
+        }
+      }
+      const alter = ALTER_TABLE.exec(statement);
+      if (alter && unquote(alter[1]!) === table) {
+        for (const part of splitTopLevel(alter[2]!)) {
+          const m = ADD_OR_MODIFY.exec(part);
+          if (m && unquote(m[2]!) === column) found = m[3]!;
+        }
+      }
+    }
+  }
+  return found;
+}
+
+const ENUM_DEFINITION = /^ENUM\s*\(([^)]*)\)([\s\S]*)$/i;
+const normalize = (s: string) => s.replace(/\s+/g, " ").trim().toUpperCase();
+
+/** True when `next` keeps `previous`'s values in order and only adds values after them. */
+function appendsEnumValues(previous: string, next: string): boolean {
+  const a = ENUM_DEFINITION.exec(previous.trim());
+  const b = ENUM_DEFINITION.exec(next.trim());
+  if (!a || !b || normalize(a[2]!) !== normalize(b[2]!)) return false;
+  const before = splitTopLevel(a[1]!);
+  const after = splitTopLevel(b[1]!);
+  return after.length >= before.length && before.every((v, i) => v === after[i]);
+}
+
+/** Every MODIFY in `actions` appends ENUM values and nothing else; any CHANGE is not that. */
+function onlyAppendsEnumValues(table: string, actions: string, earlier: string[]): boolean {
+  if (earlier.length === 0) return false;
+  for (const part of splitTopLevel(actions)) {
+    if (/^CHANGE\b/i.test(part)) return false;
+    const m = ADD_OR_MODIFY.exec(part);
+    if (!m || m[1]!.toUpperCase() !== "MODIFY") continue;
+    const previous = earlierDefinition(table, unquote(m[2]!), earlier);
+    if (previous === null || !appendsEnumValues(previous, m[3]!)) return false;
+  }
+  return true;
 }
