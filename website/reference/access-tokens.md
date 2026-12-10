@@ -8,8 +8,8 @@ keywords: [JWT, access token, refresh token, bearer token, JWKS, ES256, mobile a
 
 Browsers use the session cookie, and the generated frontends never change that. Clients that aren't browsers (a mobile app, a desktop app, a command-line tool) can't hold an `HttpOnly` cookie well, and other services sometimes need to know who a user is without calling you. For those, SelfAuth has an optional **token profile**: short-lived JWT access tokens plus single-use refresh tokens. The rules are in [TOKEN_PROFILE.md](https://github.com/thetejasmagade/selfauth/blob/main/packages/spec/specs/TOKEN_PROFILE.md) and the reasoning in [ADR 0030](https://github.com/thetejasmagade/selfauth/blob/main/docs/adr/0030-jwt-access-token-profile.md).
 
-::: warning Express only, for now
-The Express backend implements the token profile and passes its conformance cases on every database. Fastify, Next.js, Gin and Flask follow in later releases. Until then, leave `authentication.tokens` out of their configuration. `selfauth init` doesn't ask about tokens yet either: you turn the profile on by hand, as below.
+::: warning Express, Fastify and Next.js, for now
+The Express, Fastify and Next.js backends implement the token profile and pass its conformance cases on every database. Gin and Flask follow in later releases. Until then, leave `authentication.tokens` out of their configuration. `selfauth init` doesn't ask about tokens yet either: you turn the profile on by hand, as below.
 :::
 
 ## How it works
@@ -70,7 +70,7 @@ curl -s http://localhost:3000/auth/token -H 'Content-Type: application/json' \
 }
 ```
 
-Store the refresh token in the platform's secure storage (Keychain, Android Keystore, the OS credential store), not in plain files. The [HTTP API](./http#access-tokens-express) lists the four routes and their errors.
+Store the refresh token in the platform's secure storage (Keychain, Android Keystore, the OS credential store), not in plain files. The [HTTP API](./http#access-tokens) lists the four routes and their errors.
 
 ::: tip Browsers
 Token login refuses requests that come from a browser (an `Origin` header, or `Sec-Fetch-Site` other than `none`) with `403 CSRF_FAILED`. Refresh tokens in browser storage can be stolen by any script on the page, which is what the cookie avoids. If a browser client really needs tokens, list its origin in `tokens.allowedBrowserOrigins`; that also allows it to send the `Authorization` header across origins.

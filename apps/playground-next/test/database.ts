@@ -56,6 +56,8 @@ export async function createTestDatabase(): Promise<TestDatabase> {
           return db.authCredential.findMany({ orderBy: { createdAt: "asc" } });
         case "session":
           return db.authSession.findMany({ orderBy: { createdAt: "asc" } });
+        case "refreshToken":
+          return db.authRefreshToken.findMany({ orderBy: { createdAt: "asc" } });
         case "passwordResetToken":
           return db.authPasswordResetToken.findMany({ orderBy: { createdAt: "asc" } });
         case "emailVerificationToken":

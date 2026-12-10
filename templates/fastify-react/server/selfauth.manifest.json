@@ -52,7 +52,7 @@
     {
       "path": "src/auth/index.ts",
       "template": "fastify:apps/playground-fastify/src/auth/index.ts",
-      "sha256": "74be7b19cc7b159d545169d3d02048379b474880e38edeb1ddc31aeb80891dd6"
+      "sha256": "fd954d821ede99291f83fad4a32a2f96c0dd09741ed92a8aa1c4b5d642958643"
     },
     {
       "path": "src/auth/core/authorization.ts",
@@ -122,7 +122,7 @@
     {
       "path": "src/auth/fastify/index.ts",
       "template": "fastify:apps/playground-fastify/src/auth/fastify/index.ts",
-      "sha256": "e7b20a5b0ec3af5524244fccc5d25ae9bde7e50e403c6fd862c756433deff991"
+      "sha256": "67578b9b38b6866e72cae6d89d7309e912c3f89c8f7aa4456e66a15ade995f65"
     },
     {
       "path": "src/auth/stores/memory.ts",
@@ -162,7 +162,7 @@
     {
       "path": "src/server.ts",
       "template": "fastify:apps/playground-fastify/src/server.ts",
-      "sha256": "542077f8b01a634aad6a1149bd4780b5b0db9e526609922a0baeb92319d570ee"
+      "sha256": "b218fc87c25bb7a1b1a40db19eb70a530513c607ef707b0ccc2fb0ff107850ae"
     },
     {
       "path": "test/auth.smoke.test.ts",

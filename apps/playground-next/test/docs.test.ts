@@ -1,3 +1,4 @@
+import { parseConfig } from "@selfauth/spec";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -19,6 +20,28 @@ describe("docs/api/http.md", () => {
     expect(auth.routes.length).toBeGreaterThan(10);
     expect([...auth.routes].sort()).toEqual(documented);
     expect(config.http.basePath).toBe("/auth");
+  });
+
+  it("lists exactly the token routes the handler adds when the token profile is on", async () => {
+    const { auth } = await buildTestApp({
+      config: parseConfig({
+        adapter: { backend: "next", database: "postgresql", orm: "prisma" },
+        authentication: {
+          tokens: { enabled: true, issuer: "https://api.example.test", audience: "example" },
+        },
+      }),
+    });
+    const main = new Set(
+      [...doc("http.md").matchAll(/^\| `((?:GET|POST|PUT|PATCH|DELETE) \/[^`]+)` \|/gm)].map(
+        (m) => m[1]!,
+      ),
+    );
+    const added = auth.routes.filter((r) => !main.has(r)).sort();
+    const documented = [...doc("http.md").matchAll(/^\| (GET|POST) \| `(\/[^`]+)` \|/gm)]
+      .map((m) => `${m[1]} ${m[2]}`)
+      .sort();
+    expect(added).toHaveLength(4);
+    expect(added).toEqual(documented);
   });
 });
 

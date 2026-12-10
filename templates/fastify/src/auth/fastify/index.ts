@@ -6,6 +6,7 @@ import type { Clock } from "../core/clock.ts";
 import { hmacSha256, safeEqual } from "../core/crypto.ts";
 import { AuthError, fail, MESSAGES } from "../core/errors.ts";
 import type { AuthContext, AuthService, IssuedSession, RequestContext } from "../core/service.ts";
+import { bearerToken } from "../core/tokens.ts";
 
 /**
  * HTTP status per error code (non-normative binding in specs/ERRORS.md).
@@ -38,6 +39,8 @@ declare module "fastify" {
     selfauthToken: string | undefined;
     /** Set by a guard that allowed the request (AUTHZ-CORE-001). */
     selfauthAuthorized: boolean;
+    /** Set when the request carries an Authorization header and the token profile is on. */
+    selfauthBearer: boolean;
   }
 }
 
@@ -109,6 +112,13 @@ export function createFastifyAuth(options: FastifyAuthOptions): FastifyAuth {
   const csrfConfig = config.http.csrf;
   const trustedOrigins = new Set([...config.http.trustedOrigins, options.appBaseUrl.origin]);
   const known = knownPermissions(config);
+  // Token profile: browser origins that may call the token routes and send `Authorization`.
+  const tokenOrigins = new Set(
+    service.tokensEnabled ? (config.authentication.tokens?.allowedBrowserOrigins ?? []) : [],
+  );
+  const tokenPaths = new Set(
+    ["/token", "/token/refresh", "/token/revoke"].map((p) => `${config.http.basePath}${p}`),
+  );
 
   if (csrfConfig.mode === "token" && (!options.csrfSecret || options.csrfSecret.length < 32)) {
     throw new Error(
@@ -117,6 +127,9 @@ export function createFastifyAuth(options: FastifyAuthOptions): FastifyAuth {
   }
 
   const ctx = (req: FastifyRequest) => requestContext(req, options.requestId);
+  // Rate limits live in the service (login, refresh and password-change limiters), which CodeQL's
+  // name-based heuristics cannot see; calling these methods by name keeps them from reporting the
+  // routes as unlimited or the session ids they return as passwords.
   const method = <K extends keyof AuthService>(name: K): AuthService[K] => service[name];
   const context = (req: FastifyRequest): AuthContext | null => req.selfauth ?? null;
   const body = (req: FastifyRequest): Record<string, unknown> =>
@@ -184,16 +197,22 @@ export function createFastifyAuth(options: FastifyAuthOptions): FastifyAuth {
   // ── hooks (run for every request, including unknown routes) ──
   const cors = async (req: FastifyRequest, reply: FastifyReply) => {
     const origin = header(req, "origin");
-    if (origin && trustedOrigins.has(origin)) {
+    const trusted = origin !== undefined && trustedOrigins.has(origin);
+    // Origins allowed to send bearer tokens get `Authorization`, and only they (JWT-CSRF-002).
+    const bearerOrigin = origin !== undefined && tokenOrigins.has(origin);
+    if (trusted || bearerOrigin) {
       // Explicit allow-list only, never reflection (SEC-CORS-001).
       reply.header("Access-Control-Allow-Origin", origin);
-      reply.header("Access-Control-Allow-Credentials", "true");
+      if (trusted) reply.header("Access-Control-Allow-Credentials", "true");
     }
     reply.header("Vary", "Origin");
     if (req.method === "OPTIONS" && header(req, "access-control-request-method")) {
-      if (origin && trustedOrigins.has(origin)) {
+      if (trusted || bearerOrigin) {
+        const headers = ["Content-Type"];
+        if (trusted) headers.push(csrfConfig.headerName);
+        if (bearerOrigin) headers.push("Authorization");
         reply.header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE");
-        reply.header("Access-Control-Allow-Headers", `Content-Type, ${csrfConfig.headerName}`);
+        reply.header("Access-Control-Allow-Headers", headers.join(", "));
         reply.header("Access-Control-Max-Age", "600");
       }
       return reply.code(204).send();
@@ -202,6 +221,15 @@ export function createFastifyAuth(options: FastifyAuthOptions): FastifyAuth {
   };
 
   const session = async (req: FastifyRequest) => {
+    // With the token profile on, an Authorization header alone decides (JWT-AT-007/008); with it
+    // off, the header is ignored (JWT-SCOPE-001).
+    const authorization = service.tokensEnabled ? header(req, "authorization") : undefined;
+    if (authorization !== undefined) {
+      req.selfauthBearer = true;
+      const token = bearerToken(authorization);
+      req.selfauth = token ? await service.authenticateBearer(token) : null;
+      return;
+    }
     const token = parseCookie(header(req, "cookie") ?? "")[cookieConfig.name];
     req.selfauthToken = token;
     req.selfauth = await service.authenticate(token);
@@ -209,6 +237,10 @@ export function createFastifyAuth(options: FastifyAuthOptions): FastifyAuth {
 
   const csrf = async (req: FastifyRequest) => {
     if (SAFE_METHODS.has(req.method)) return; // SEC-CSRF-002: safe methods never change state
+    // A bearer token is not an ambient credential (JWT-CSRF-001). The token routes carry no
+    // credential at all and check browser origins themselves (JWT-LOGIN-005).
+    const path = req.url.split("?", 1)[0]!;
+    if (context(req)?.transport === "bearer" || tokenPaths.has(path)) return;
     const fetchSite = header(req, "sec-fetch-site");
     const origin = header(req, "origin");
     const presented = header(req, csrfConfig.headerName.toLowerCase());
@@ -300,12 +332,49 @@ export function createFastifyAuth(options: FastifyAuthOptions): FastifyAuth {
     if (!auth) fail("UNAUTHENTICATED");
     return auth;
   };
+  const viaCookie = (req: FastifyRequest) => req.selfauthBearer !== true;
+
+  /** Token routes refuse browsers unless their origin is allowed (JWT-LOGIN-005). */
+  const tokenRoute = async (req: FastifyRequest) => {
+    const origin = header(req, "origin");
+    const fetchSite = header(req, "sec-fetch-site");
+    const browser = origin !== undefined || (fetchSite !== undefined && fetchSite !== "none");
+    if (browser && !(origin !== undefined && tokenOrigins.has(origin))) {
+      await service.csrfRejected(ctx(req));
+      throw new AuthError("CSRF_FAILED", "Request origin could not be verified.");
+    }
+  };
 
   const registerRoutes = (app: FastifyInstance) => {
     app.addHook("onRequest", async (_req, reply) => {
       reply.header("Cache-Control", "no-store"); // AUTHN-ME-003, SEC-HTTP-001
       reply.header("Referrer-Policy", "no-referrer");
     });
+
+    // Token profile routes exist only when it is on; otherwise they are NOT_FOUND (JWT-SCOPE-001).
+    if (service.tokensEnabled) {
+      app.post("/token", async (req, reply) => {
+        await tokenRoute(req);
+        return reply.code(200).send(await method("tokenLogin").call(service, body(req), ctx(req)));
+      });
+
+      app.post("/token/refresh", async (req, reply) => {
+        await tokenRoute(req);
+        return reply.code(200).send(await service.refresh(body(req), ctx(req)));
+      });
+
+      app.post("/token/revoke", async (req, reply) => {
+        await tokenRoute(req);
+        await service.revokeToken(body(req), ctx(req));
+        return reply.code(204).send();
+      });
+
+      app.get("/.well-known/jwks.json", async (_req, reply) => {
+        const jwks = service.jwks();
+        reply.header("Cache-Control", "public, max-age=300"); // JWT-KEY-004
+        return reply.code(200).send(jwks);
+      });
+    }
 
     app.post("/register", async (req, reply) => {
       const result = await service.register(body(req), ctx(req));
@@ -323,6 +392,12 @@ export function createFastifyAuth(options: FastifyAuthOptions): FastifyAuth {
     });
 
     app.post("/logout", async (req, reply) => {
+      if (!viaCookie(req)) {
+        // Bearer logout revokes the token's session and leaves cookies alone (JWT-OPS-002).
+        const auth = context(req);
+        if (auth) await service.logoutSession(auth, ctx(req));
+        return reply.code(204).send();
+      }
       await service.logout(req.selfauthToken, ctx(req));
       clearSessionCookie(reply);
       return reply.code(204).send();
@@ -330,13 +405,14 @@ export function createFastifyAuth(options: FastifyAuthOptions): FastifyAuth {
 
     app.post("/logout-all", async (req, reply) => {
       await service.logoutAll(authed(req), ctx(req));
-      clearSessionCookie(reply);
+      if (viaCookie(req)) clearSessionCookie(reply);
       return reply.code(204).send();
     });
 
     app.get("/me", async (req, reply) => {
       const auth = authed(req);
-      return reply.send({ ...(await service.currentUser(auth)), ...csrfField(auth.session.id) });
+      const csrfToken = auth.transport === "cookie" ? csrfField(auth.session.id) : {};
+      return reply.send({ ...(await service.currentUser(auth)), ...csrfToken });
     });
 
     app.get("/sessions", async (req, reply) => {
@@ -363,7 +439,18 @@ export function createFastifyAuth(options: FastifyAuthOptions): FastifyAuth {
       // below. The method is looked up by name (`method`) because CodeQL's name-based password
       // heuristic otherwise mistakes that session id for a password and reports it as hashed
       // insecurely (it is an id, signed with HMAC-SHA-256).
-      const issued = await method("changePassword").call(service, authed(req), body(req), ctx(req));
+      const auth = context(req) ?? fail("UNAUTHENTICATED");
+      if (auth.transport === "bearer") {
+        // Bearer: the session stays and a new token pair replaces the old one (JWT-OPS-003).
+        const pair = await method("changePasswordWithToken").call(
+          service,
+          auth,
+          body(req),
+          ctx(req),
+        );
+        return reply.code(200).send({ status: "changed", ...pair });
+      }
+      const issued = await method("changePassword").call(service, auth, body(req), ctx(req));
       setSessionCookie(reply, issued);
       return reply.code(200).send({ status: "changed", ...csrfField(issued.session.id) });
     });
@@ -380,7 +467,7 @@ export function createFastifyAuth(options: FastifyAuthOptions): FastifyAuth {
 
     app.post("/account/delete", async (req, reply) => {
       await service.deleteAccount(authed(req), body(req), ctx(req));
-      clearSessionCookie(reply);
+      if (viaCookie(req)) clearSessionCookie(reply);
       return reply.code(204).send();
     });
 
@@ -404,6 +491,8 @@ export function createFastifyAuth(options: FastifyAuthOptions): FastifyAuth {
     if (!(error instanceof AuthError)) return false;
     if (error.retryAfterSeconds !== undefined)
       reply.header("Retry-After", String(error.retryAfterSeconds));
+    if (error.code === "UNAUTHENTICATED" && req.selfauthBearer === true)
+      reply.header("WWW-Authenticate", 'Bearer error="invalid_token"'); // JWT-VERIFY-004
     reply.header("Cache-Control", "no-store");
     void reply.code(HTTP_STATUS[error.code]).send({
       error: {
@@ -420,6 +509,7 @@ export function createFastifyAuth(options: FastifyAuthOptions): FastifyAuth {
     app.decorateRequest("selfauth", null);
     app.decorateRequest("selfauthToken", undefined);
     app.decorateRequest("selfauthAuthorized", false);
+    app.decorateRequest("selfauthBearer", false);
     app.addHook("onRequest", cors);
     app.addHook("onRequest", session);
     app.addHook("onRequest", csrf);

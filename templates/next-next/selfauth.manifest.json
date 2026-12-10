@@ -52,7 +52,7 @@
     {
       "path": "src/auth/index.ts",
       "template": "next:apps/playground-next/src/auth/index.ts",
-      "sha256": "243a13a58f85d1135ab11ead91548a2aa6c887e5b33d0e77389dcfae8b37acd3"
+      "sha256": "37fa5074b698422d4626561c7bc5e9f6ccf7148b5a8c75cd170d7baaa51adbc4"
     },
     {
       "path": "src/auth/core/authorization.ts",
@@ -122,7 +122,7 @@
     {
       "path": "src/auth/next/index.ts",
       "template": "next:apps/playground-next/src/auth/next/index.ts",
-      "sha256": "bf37665e19fb8fc61252abd282c01dec096b69d16a911bd0ff38c28fd565b7cd"
+      "sha256": "a2b19d984a7b528bd8bdc112ff016dbd79f15081a343f45020389a2d4cbe2a09"
     },
     {
       "path": "src/auth/next/policies.ts",
@@ -137,7 +137,7 @@
     {
       "path": "src/lib/auth.ts",
       "template": "next:apps/playground-next/src/lib/auth.ts",
-      "sha256": "4a378d1dc1fa663dd8e47129b62569971203f9da525ba72d159121d2539ca57d"
+      "sha256": "fa43e0373c624debfadeceee1fa37ff35287652806ade3ae65251a788507b34b"
     },
     {
       "path": "src/lib/start.ts",

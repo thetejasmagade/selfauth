@@ -60,16 +60,16 @@ below matches the routes the server actually registers.
 
 `user` is `{ id, email, emailVerified, state, roles, permissions }`. It never
 includes credentials. Each entry of `sessions` also has `kind`: `cookie` or
-`token` (Express). Admin routes need a recent password entry, within
+`token` (Express, Fastify, Next.js). Admin routes need a recent password entry, within
 `authorization.reauthenticationWindowMinutes` (AUTHZ-ADMIN-004).
 
-## Access tokens (Express)
+## Access tokens
 
-With `authentication.tokens.enabled`, the Express server also issues JWT access
+With `authentication.tokens.enabled`, the Express, Fastify and Next.js servers also issue JWT access
 tokens and refresh tokens for native apps, command-line tools and other services
 ([TOKEN_PROFILE.md](../../packages/spec/specs/TOKEN_PROFILE.md), [guide](../../website/reference/access-tokens.md)).
 These routes exist only while the profile is on; otherwise they are `404 NOT_FOUND`.
-Fastify, Next.js, Gin and Flask follow in later releases.
+Gin and Flask follow in later releases.
 
 | Method | Path | Body | Success |
 | --- | --- | --- | --- |

@@ -26,7 +26,7 @@ const auth = createAuth({
   csrfSecret,           // optional: Buffer ≥ 32 bytes, required for csrf mode "token"
   csrfSecretPrevious,   // optional: accepted during secret rotation
   clock,                // optional: for tests (ManualClock)
-  tokenSigningKey,      // token profile (Express): SELFAUTH_TOKEN_SIGNING_KEY, a private JWK
+  tokenSigningKey,      // token profile: SELFAUTH_TOKEN_SIGNING_KEY, a private JWK
   tokenSigningKeyPrevious, // optional: SELFAUTH_TOKEN_SIGNING_KEY_PREVIOUS, verify-only
 });
 app.use(auth.middleware);                    // CORS, session, CSRF: before your routes
@@ -39,7 +39,8 @@ In production, `createAuth` throws unless the session cookie is `secure` and
 `appBaseUrl` uses https. With `authentication.tokens.enabled`, it also throws
 (`TokenKeyError`) when the signing key is missing, isn't a private key, doesn't
 match `tokens.algorithm` or is weaker than P-256, Ed25519 or 2048-bit RSA
-(JWT-KEY-002). The token profile is Express-only for now.
+(JWT-KEY-002). Express, Fastify and Next.js implement the token profile; Gin and
+Flask don't yet.
 
 ## `Auth`
 
