@@ -49,12 +49,19 @@ General rules for every extension:
 - Implemented with a maintained WebAuthn server library; relying-party ID from
   configuration, never from request headers.
 
-## API access tokens
+## JWT access tokens
+
+Specified normatively in [TOKEN_PROFILE](TOKEN_PROFILE.md) (ADR 0030): short-lived
+signed access tokens and rotating refresh tokens for native clients and other
+services, backed by core sessions with `kind = token`.
+
+## Personal access tokens
 
 - For non-browser clients only; browser sessions remain cookie-based
   (ADR 0008).
-- Opaque tokens with a visible prefix (e.g. `sa_`), stored hashed, scoped to a
-  subset of the user's permissions, with expiry and revocation.
+- Long-lived opaque tokens with a visible prefix (e.g. `sa_`), stored hashed,
+  scoped to a subset of the user's permissions, with expiry and revocation.
+- Not covered by the token profile; specified separately when needed.
 
 ## Email change
 

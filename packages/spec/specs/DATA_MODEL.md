@@ -115,9 +115,28 @@ Shared limiter state for multi-instance deployments (SEC-RATE-006): `key`
 Updates of one key MUST be serialized (e.g. row lock). Adapters MAY use
 another shared store (Redis) instead.
 
+### Token profile additions (optional) — [TOKEN_PROFILE](TOKEN_PROFILE.md)
+
+Only stores of adapters that implement the token profile need these.
+
+- `Session.kind`: enum `cookie, token`, default `cookie`. Cookie authentication
+  accepts only `cookie` sessions; access and refresh tokens only `token`
+  sessions (JWT-REFRESH-007).
+- `Session.revokedReason` gains `token_reuse` (JWT-REFRESH-004).
+
+#### RefreshToken — `auth_refresh_tokens`
+
+| Field | Type | Constraints |
+| --- | --- | --- |
+| id | id | PK |
+| sessionId | id | FK → Session (cascade delete), indexed |
+| tokenHash | hash | unique |
+| createdAt | timestamp | |
+| usedAt | timestamp? | consume = conditional update `WHERE usedAt IS NULL` (JWT-REFRESH-003) |
+
 ### Not modeled here
 
-- **MFA, OAuth accounts, passkeys, API tokens** — see
+- **MFA, OAuth accounts, passkeys, personal access tokens** — see
   [OPTIONAL_CAPABILITIES](OPTIONAL_CAPABILITIES.md).
 
 ## Mapping rules

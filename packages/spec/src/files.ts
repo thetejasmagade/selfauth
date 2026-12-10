@@ -12,6 +12,7 @@ export const SPEC_FILES = [
   "CONFIGURATION_SPEC.md",
   "CONFORMANCE.md",
   "OPTIONAL_CAPABILITIES.md",
+  "TOKEN_PROFILE.md",
 ] as const;
 
 /** Absolute path of the bundled `specs/` directory. */

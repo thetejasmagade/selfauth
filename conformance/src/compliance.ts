@@ -6,7 +6,10 @@ import { z } from "zod";
 import { runCase } from "./runner/run.js";
 import type { DriverFactory } from "./runner/driver.js";
 import {
+  appliesTo,
+  CAPABILITIES,
   VERIFICATION_METHODS,
+  type Capability,
   type ConformanceCase,
   type VerificationEntry,
   LEVELS,
@@ -76,6 +79,21 @@ export const CATEGORIES: readonly Category[] = [
   { id: "errors", title: "Errors and enumeration safety", prefixes: ["ERR-FORMAT", "SEC-ENUM"] },
   { id: "migrations", title: "Migration safety", prefixes: ["DATA-MODEL"] },
   { id: "config", title: "Configuration", prefixes: ["CONF-FILE"] },
+  {
+    id: "tokens",
+    title: "Token profile (optional)",
+    prefixes: [
+      "JWT-SCOPE",
+      "JWT-LOGIN",
+      "JWT-AT",
+      "JWT-VERIFY",
+      "JWT-CSRF",
+      "JWT-EXT",
+      "JWT-REFRESH",
+      "JWT-OPS",
+      "JWT-KEY",
+    ],
+  },
 ];
 
 export const requirementPrefix = (id: string): string => id.replace(/-\d{3}$/, "");
@@ -92,14 +110,16 @@ export interface CaseResult {
 }
 
 /**
- * Runs every case against a driver, at most `concurrency` at a time (each case may open its own
- * database connections). Never throws: a failing case is a result. Results keep the case order.
+ * Runs every case that applies to the adapter (its `capabilities`, none by default) against a
+ * driver, at most `concurrency` at a time (each case may open its own database connections).
+ * Never throws: a failing case is a result. Results keep the case order.
  */
 export async function runSuite(
-  cases: readonly ConformanceCase[],
+  allCases: readonly ConformanceCase[],
   createDriver: DriverFactory,
-  options: { concurrency?: number } = {},
+  options: { concurrency?: number; capabilities?: readonly Capability[] } = {},
 ): Promise<CaseResult[]> {
+  const cases = allCases.filter((c) => appliesTo(c, options.capabilities ?? []));
   const results: CaseResult[] = new Array<CaseResult>(cases.length);
   let next = 0;
   const worker = async (): Promise<void> => {
@@ -150,6 +170,8 @@ export const adapterRecordSchema = z.strictObject({
   ),
   /** True only when someone outside the project has audited the code. */
   independentAudit: z.boolean(),
+  /** Optional capabilities the adapter implements; their cases and items then apply too. */
+  capabilities: z.array(z.enum(CAPABILITIES)).default([]),
   limitations: z.array(z.string()),
   signoffs: z.array(signoffSchema),
 });
@@ -187,12 +209,17 @@ export function evaluateLevels(input: {
   results: readonly CaseResult[];
   verification: readonly VerificationEntry[];
   signoffs: readonly Signoff[];
+  /** The adapter's optional capabilities; cases and items for any other are left out. */
+  capabilities?: readonly Capability[];
 }): LevelReport {
+  const capabilities = input.capabilities ?? [];
+  const cases = input.cases.filter((c) => appliesTo(c, capabilities));
+  const verification = input.verification.filter((v) => appliesTo(v, capabilities));
   const result = new Map(input.results.map((r) => [r.id, r]));
   const signed = new Set(input.signoffs.map((s) => `${s.requirement}:${s.method}`));
 
   const caseProblems = (level: Level): string[] =>
-    input.cases
+    cases
       .filter((c) => c.level === level)
       .flatMap((c) => {
         const r = result.get(c.id);
@@ -202,7 +229,7 @@ export function evaluateLevels(input: {
       });
 
   const itemProblems = (include: (v: VerificationEntry, method: string) => boolean): string[] =>
-    input.verification.flatMap((v) =>
+    verification.flatMap((v) =>
       v.methods
         .filter((m) => include(v, m) && !signed.has(`${v.requirement}:${m}`))
         .map((m) => `${v.requirement} ${m}: no sign-off`),
@@ -240,7 +267,9 @@ export function checkSignoffs(
 ): string[] {
   const problems: string[] = [];
   const required = new Set(
-    verification.flatMap((v) => v.methods.map((m) => `${v.requirement}:${m}`)),
+    verification
+      .filter((v) => appliesTo(v, record.capabilities))
+      .flatMap((v) => v.methods.map((m) => `${v.requirement}:${m}`)),
   );
   const seen = new Set<string>();
   for (const s of record.signoffs) {

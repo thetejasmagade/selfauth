@@ -64,6 +64,57 @@ const originSchema = z.string().refine(
   { message: "must be an origin such as https://app.example.com (no path or trailing slash)" },
 );
 
+/** Algorithms an access token may be signed with (JWT-AT-001). */
+export const TOKEN_ALGORITHMS = ["ES256", "EdDSA", "RS256"] as const;
+
+const tokenRefreshLimit = z
+  .strictObject({
+    limit: int(1, 1_000_000).default(60),
+    windowSeconds: int(1, 86_400).default(60),
+  })
+  .prefault({});
+
+const absoluteUrl = z.string().refine(
+  (value) => {
+    try {
+      const url = new URL(value);
+      return url.protocol === "https:" || url.protocol === "http:";
+    } catch {
+      return false;
+    }
+  },
+  { message: "must be an absolute http(s) URL" },
+);
+
+const tokensSchema = z
+  .strictObject({
+    enabled: z.boolean().default(false),
+    algorithm: z.enum(TOKEN_ALGORITHMS).default("ES256"),
+    issuer: absoluteUrl.optional(),
+    audience: z.string().min(1).max(256).optional(),
+    accessTokenTtlSeconds: int(60, 900).default(300),
+    clockSkewSeconds: int(0, 120).default(30),
+    claims: z
+      .strictObject({
+        email: z.boolean().default(false),
+        roles: z.boolean().default(false),
+      })
+      .prefault({}),
+    allowedBrowserOrigins: z.array(originSchema).default([]),
+  })
+  .superRefine((t, ctx) => {
+    if (!t.enabled) return;
+    for (const key of ["issuer", "audience"] as const) {
+      if (t[key] === undefined) {
+        ctx.addIssue({
+          code: "custom",
+          message: `${key} is required when tokens are enabled (JWT-AT-003)`,
+          path: [key],
+        });
+      }
+    }
+  });
+
 const ADAPTER_PAIRS: Record<string, string> = {
   postgresql: "prisma",
   mysql: "prisma",
@@ -179,8 +230,12 @@ export const selfAuthConfigSchema = z
             register: rateLimitOp(3, 20),
             passwordResetRequest: rateLimitOp(3, 20),
             verificationResend: rateLimitOp(3, 20),
+            // Token profile only. Absent means the default, 60 per 60 s per address.
+            tokenRefresh: z.strictObject({ perAddress: tokenRefreshLimit }).optional(),
           })
           .prefault({}),
+        // Token profile (TOKEN_PROFILE). Optional: leaving it out is the same as `enabled: false`.
+        tokens: tokensSchema.optional(),
       })
       .prefault({}),
     authorization: z

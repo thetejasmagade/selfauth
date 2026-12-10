@@ -112,6 +112,46 @@ Drivers mount these harness routes in the application under test:
 The runner's default request models a same-origin browser:
 `Sec-Fetch-Site: same-origin`, the CSRF header, and the client's cookie jar.
 
+## Optional capabilities
+
+Some behaviour is optional: an adapter implements it or doesn't. A case or a verification entry
+for an optional capability carries `"requires": ["<capability>"]` and applies only to adapters
+whose record (`conformance/adapters/*.json`) lists the capability in `capabilities`. For other
+adapters it is skipped when the suite runs and left out of their levels and sign-offs, but it
+still counts toward the coverage rule.
+
+| Capability | Specification | Cases |
+| --- | --- | --- |
+| `tokens` | [TOKEN_PROFILE](TOKEN_PROFILE.md) | `conformance/cases/tokens.json` (`CT-JWT-*`) |
+
+### Token-profile operations
+
+| Operation | Input | View |
+| --- | --- | --- |
+| `tokenLogin` | `{email, password}` | the response, plus `jwt` (below) |
+| `refresh` | `{refreshToken}` | the response, plus `jwt` |
+| `revokeToken` | `{refreshToken}` | the response |
+| `getJwks` | — | the response, plus `kids` (every key's `kid`) and `thumbprintsMatch` (every `kid` is its key's RFC 7638 thumbprint) |
+| `forgeToken` | `{token, signWith, header?, claims?, shiftSeconds?, padToBytes?, embedSigningKey?}` | `{token}`; sends no request |
+| `rotateSigningKey` | — | `{}`; the driver makes the current key the previous one and installs a new current key |
+
+- **Native client.** Token operations, and any step with `"bearer": "<value>"`, are sent as a
+  native client: no cookie, no `Origin`, no `Sec-Fetch-Site` and no CSRF header. `bearer` adds
+  `Authorization: Bearer <value>`. `rawRequest` keeps the browser defaults, so cases can combine
+  a bearer header with a cookie or browser headers on purpose.
+- **`jwt` view.** When the response body has an `accessToken`, the view adds
+  `jwt: {header, claims, lifetimeSeconds}`, decoded without verification; `lifetimeSeconds` is
+  `exp − iat`.
+- **`forgeToken`.** Decodes a saved token, merges `header` and `claims` into it, moves `iat` and
+  `exp` by `shiftSeconds`, adds a `pad` claim until the token is at least `padToBytes` long, and
+  signs the result. `signWith` is `current` or `previous` (the driver's keys), `foreign` (a fresh
+  key the issuer has never seen), `none` (`alg: none`, empty signature), `hs256-public-key`
+  (HS256 with the current public key as the secret) or `keep` (the original signature, which no
+  longer matches). `embedSigningKey` puts the signing key's public JWK in a `jwk` header.
+- **Drivers** that claim `tokens` provide the signing keys (`tokenKeys()`) and
+  `rotateSigningKey()` (`conformance/src/runner/driver.ts`), and expose `refreshToken` records
+  through `inspectStorage`.
+
 ## Compliance levels
 
 | Level | Requirement |

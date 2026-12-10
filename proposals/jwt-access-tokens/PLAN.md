@@ -1,6 +1,7 @@
 # Plan: JWT access-token profile
 
-Companion to [SPEC.md](SPEC.md) and [ADR 0030](../../docs/adr/0030-jwt-access-token-profile.md).
+Companion to [TOKEN_PROFILE.md](../../packages/spec/specs/TOKEN_PROFILE.md) (the specification) and
+[ADR 0030](../../docs/adr/0030-jwt-access-token-profile.md).
 Seven pull requests, each green on its own, in the order below. Nothing reaches users until PR 6
 ships the CLI option, and the profile stays off by default after that.
 
@@ -35,13 +36,16 @@ These are the choices the spec makes. Each is easy to change now and expensive l
 ## PR 0 — this proposal
 
 - `docs/adr/0030-jwt-access-token-profile.md` (status **Proposed**), `proposals/jwt-access-tokens/`.
+- Done: the recommended decisions were accepted and the ADR is Accepted.
 - Done when: the decisions above are confirmed or changed, and the ADR is marked Accepted.
 
 ## PR 1 — specification and conformance harness (no adapter changes)
 
 Spec:
 - Move `SPEC.md` to `packages/spec/specs/TOKEN_PROFILE.md`, add it to `SPEC_FILES`
-  (`packages/spec/src/files.ts`), bump `specVersion` to `0.2`.
+  (`packages/spec/src/files.ts`). `specVersion` stays `0.1`: the specification is still a draft,
+  the profile is optional and additive, and a bump would change every adapter record and every
+  generated configuration for nothing they use.
 - Amend the existing documents:
   - AUTHENTICATION_SPEC: the session terms cover both kinds; AUTHN-SESS-001 ("delivered only in a
     cookie") applies to cookie sessions, with token sessions pointing to JWT-REFRESH-*.
@@ -52,18 +56,24 @@ Spec:
   - OPTIONAL_CAPABILITIES: the "API access tokens" section points to TOKEN_PROFILE and keeps
     personal access tokens as a separate, later capability.
 - `selfAuthConfigSchema` (`packages/spec/src/config.ts`): the new keys and their bounds, including
-  "issuer and audience required when enabled". Schema tests for each bound.
+  "issuer and audience required when enabled". Schema tests for each bound. The `tokens` block
+  and `rateLimit.tokenRefresh` are optional, so configurations without them resolve exactly as
+  before and the Go and Python parsers need no change until they implement the profile.
 
 Conformance:
-- `conformance/cases/tokens.json`: the cases in SPEC §14, all `"requires": ["tokens"]`.
-- `conformance/src/schema.ts`: a case-level `requires` field; the new operations `tokenLogin`,
-  `refresh`, `revokeToken`, `getJwks`, `forgeToken`; a step-level `bearer` field.
-- `conformance/src/runner/`: the operations, plus a test key ring the driver passes to the app
-  under test (current, previous and a foreign key, generated per run). The runner skips cases whose
-  `requires` the adapter doesn't claim and lists them as "not claimed" in the report.
+- `conformance/cases/tokens.json`: 29 cases (`CT-JWT-001`…`029`), all `"requires": ["tokens"]`.
+- `conformance/src/schema.ts`: `requires` on cases and verification entries; the new operations
+  `tokenLogin`, `refresh`, `revokeToken`, `getJwks`, `forgeToken`, `rotateSigningKey`; a
+  step-level `bearer` field. Their views are documented in CONFORMANCE.md.
+- `conformance/src/compliance.ts`, `render.ts`: `runSuite`, `evaluateLevels`, `checkSignoffs` and
+  the generated documents leave out cases and items for capabilities the adapter doesn't claim.
+- `conformance/src/runner/`: `runCase` refuses a case with `requires` for now. The HTTP mapping of
+  the new operations, the `jwt` view, `forgeToken` and the driver's key ring (`tokenKeys()`,
+  `rotateSigningKey()`) move to PR 2, where the first adapter can run them.
 - `conformance/adapters/*.json`: a `capabilities` list (empty for now); `docs/conformance*.md`
-  regenerated with a "Token profile: not implemented" row.
-- `conformance/verification.json`: the non-case entries from SPEC §14.
+  regenerated with a "Token profile (optional)" coverage row and a "not claimed" line.
+- `conformance/verification.json`: the non-case entries (JWT-SCOPE-003, JWT-VERIFY-005,
+  JWT-EXT-001/002, JWT-KEY-001/002).
 
 Done when: CI is green, the coverage rule counts every new MUST as covered, and no adapter claims
 the capability yet.

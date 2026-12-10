@@ -4,7 +4,7 @@ import {
   type CategoryCoverage,
   type Level,
 } from "./compliance.js";
-import { type ConformanceCase } from "./schema.js";
+import { appliesTo, CAPABILITIES, type ConformanceCase } from "./schema.js";
 
 export interface ConformanceDocInput {
   record: AdapterRecord;
@@ -29,12 +29,18 @@ const levelCount = (cases: readonly ConformanceCase[], level: Level) =>
  */
 export function renderConformanceDoc({
   record,
-  cases,
+  cases: allCases,
   coverage,
   compatibility,
   reportTest = "apps/playground/test/conformance/report.test.ts",
   testPackage = "@selfauth/playground",
 }: ConformanceDocInput): string {
+  const cases = allCases.filter((c) => appliesTo(c, record.capabilities));
+  const optional = CAPABILITIES.map((capability) => ({
+    capability,
+    claimed: record.capabilities.includes(capability),
+    cases: allCases.filter((c) => c.requires?.includes(capability)).length,
+  })).filter((o) => o.cases > 0);
   const lines: string[] = [];
   const out = (...l: string[]) => lines.push(...l);
 
@@ -58,7 +64,11 @@ export function renderConformanceDoc({
     `| ${LEVEL_TITLES.authorization} | core, plus the authorization cases and the authorization checks | ${levelCount(cases, "authorization")} |`,
     `| ${LEVEL_TITLES.production} | all cases, plus every review, documentation and static-analysis item signed off | ${levelCount(cases, "production")} |`,
     "",
-    `The suite has ${cases.length} cases in total.`,
+    `The suite has ${cases.length} cases in total for this adapter.`,
+    ...optional.map(
+      (o) =>
+        `Optional capability \`${o.capability}\`: ${o.claimed ? `claimed, its ${o.cases} cases are included above` : `not claimed, so its ${o.cases} cases do not apply`}.`,
+    ),
     "",
     "## Result",
     "",

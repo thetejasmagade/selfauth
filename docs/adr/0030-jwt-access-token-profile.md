@@ -1,8 +1,9 @@
 # ADR 0030 — JWT access-token profile for non-browser clients
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-09
-- **Draft specification and plan:** [`proposals/jwt-access-tokens/`](../../proposals/jwt-access-tokens/SPEC.md)
+- **Specification:** [`TOKEN_PROFILE.md`](../../packages/spec/specs/TOKEN_PROFILE.md)
+- **Plan:** [`proposals/jwt-access-tokens/PLAN.md`](../../proposals/jwt-access-tokens/PLAN.md)
 
 ## Context
 

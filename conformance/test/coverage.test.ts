@@ -1,7 +1,13 @@
 import { isMandatory, loadRequirements } from "@selfauth/spec";
 import { describe, expect, it } from "vitest";
 import {
+  adapterRecordSchema,
+  appliesTo,
   checkCaseReferences,
+  checkSignoffs,
+  evaluateLevels,
+  runCase,
+  runSuite,
   computeCoverage,
   loadCases,
   loadVerification,
@@ -152,5 +158,69 @@ describe("checkCaseReferences", () => {
         ],
       }),
     ).toEqual([]);
+  });
+});
+
+describe("optional capabilities", () => {
+  const token = cases.filter((c) => c.requires?.includes("tokens"));
+  const core = cases.filter((c) => !c.requires);
+  const record = adapterRecordSchema.parse({
+    adapter: "x",
+    title: "X",
+    specVersion: "0.1",
+    claims: {},
+    supports: [],
+    independentAudit: false,
+    limitations: [],
+    signoffs: [],
+  });
+
+  it("gates every token-profile case and item on the tokens capability", () => {
+    expect(token.length).toBeGreaterThan(20);
+    expect(token.every((c) => c.file === "tokens.json")).toBe(true);
+    expect(core.some((c) => c.file === "tokens.json")).toBe(false);
+    const ungated = verification.filter((v) => v.requirement.startsWith("JWT-") && !v.requires);
+    expect(ungated).toEqual([]);
+  });
+
+  it("defaults an adapter record to no capabilities", () => {
+    expect(record.capabilities).toEqual([]);
+    expect(appliesTo(token[0]!, record.capabilities)).toBe(false);
+    expect(appliesTo(token[0]!, ["tokens"])).toBe(true);
+    expect(appliesTo(core[0]!, [])).toBe(true);
+  });
+
+  it("does not run cases for a capability the adapter does not claim", async () => {
+    const ran: string[] = [];
+    const results = await runSuite([core[0]!, token[0]!], async () => {
+      ran.push("driver");
+      throw new Error("no driver here");
+    });
+    expect(results.map((r) => r.id)).toEqual([core[0]!.id]);
+    expect(ran).toHaveLength(1);
+  });
+
+  it("refuses to run a token case until the runner implements the profile", async () => {
+    await expect(runCase(token[0]!, () => Promise.reject(new Error("unused")))).rejects.toThrow(
+      /requires tokens/,
+    );
+  });
+
+  it("leaves unclaimed capabilities out of levels and sign-offs", () => {
+    const results = core.map((c) => ({ ...c, passed: true }));
+    const gated = verification.filter((v) => v.requires);
+    expect(gated.length).toBeGreaterThan(0);
+    const level = evaluateLevels({ cases, results, verification: gated, signoffs: [] });
+    expect(level.levels.production.missing).toEqual([]);
+    const claimed = evaluateLevels({
+      cases,
+      results,
+      verification: gated,
+      signoffs: [],
+      capabilities: ["tokens"],
+    });
+    expect(claimed.achieved).toBe("none");
+    expect(checkSignoffs(record, gated, ".")).toEqual([]);
+    expect(checkSignoffs({ ...record, capabilities: ["tokens"] }, gated, ".")).not.toEqual([]);
   });
 });

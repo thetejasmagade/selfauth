@@ -68,6 +68,7 @@
     }
   ],
   "independentAudit": false,
+  "capabilities": [],
   "limitations": [
     "Every database is claimed at authorization level, not production: the production profile has not been reviewed for the Go adapter. MySQL, SQLite and MongoDB are held to the same 90 cases as PostgreSQL, on a real server (SQLite needs none).",
     "`selfauth add` does not work on existing Go projects (new projects only). A Vue or React frontend is generated as `client/` next to the Go server in `server/`, and the browser spec runs against the Go server on the in-memory store.",

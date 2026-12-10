@@ -17,11 +17,13 @@ not write the specification.
 | [`ERRORS.md`](../packages/spec/specs/ERRORS.md) | 4 | The error envelope and the stable codes |
 | [`CONFIGURATION_SPEC.md`](../packages/spec/specs/CONFIGURATION_SPEC.md) | 5 | The configuration schema, its bounds and the environment variables |
 | [`CONFORMANCE.md`](../packages/spec/specs/CONFORMANCE.md) | – | The case format, the driver contract and the compliance levels |
-| [`OPTIONAL_CAPABILITIES.md`](../packages/spec/specs/OPTIONAL_CAPABILITIES.md) | – | Informative only: OAuth, MFA, passkeys, API tokens, email change |
+| [`OPTIONAL_CAPABILITIES.md`](../packages/spec/specs/OPTIONAL_CAPABILITIES.md) | – | Informative only: OAuth, MFA, passkeys, personal access tokens, email change |
+| [`TOKEN_PROFILE.md`](../packages/spec/specs/TOKEN_PROFILE.md) | 45 | Optional: JWT access tokens and rotating refresh tokens for native clients (ADR 0030); no backend implements it yet |
 
-188 requirements in total, 161 of them mandatory. 134 are covered by conformance cases (90 cases)
-and 27 by other verification (tests, code review, documentation, static analysis), each with a
-sign-off. The numbers come from `pnpm --filter @selfauth/conformance coverage:report`; re-run it before you start.
+233 requirements in total, 205 of them mandatory. 173 are covered by conformance cases (119 cases:
+the 90 every backend runs and 29 for the optional token profile) and 32 by other verification
+(tests, code review, documentation, static analysis), each with a sign-off from every adapter it
+applies to. The numbers come from `pnpm --filter @selfauth/conformance coverage:report`; re-run it before you start.
 
 ## How to review
 
@@ -144,9 +146,13 @@ Three languages implement one specification. Check that the spec, not any one po
 
 ## Optional capabilities
 
-- [ ] Informative only: OAuth/OIDC, account linking, MFA, passkeys, API tokens, email change.
+- [ ] Informative only: OAuth/OIDC, account linking, MFA, passkeys, personal access tokens, email
+      change.
       Confirm nothing in the normative files assumes them or blocks adding them, and that the
       "not built" status is stated wherever a reader would expect them.
+- [ ] Token profile (`TOKEN_PROFILE.md`): normative but optional. Review it with the questions in
+      [Each requirement](#each-requirement), and check that it changes nothing for an adapter that
+      doesn't claim the `tokens` capability.
 
 ## Exit criteria
 

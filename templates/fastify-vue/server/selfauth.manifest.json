@@ -44,7 +44,7 @@
     {
       "path": "src/auth/types.ts",
       "template": "fastify:apps/playground-fastify/src/auth/types.ts",
-      "sha256": "63e31636b94d93bf552d3a4138ac3d9120277d31288f60d7f56299e15b67029c"
+      "sha256": "80f442a30589ae988f4c0c99b1e45da290a051be9a2b7b563214c99669b0ba9c"
     },
     {
       "path": "src/auth/index.ts",
