@@ -215,7 +215,8 @@ export class PrismaMigrationAdapter implements MigrationAdapter {
       this.existingObjects(),
     ]);
     const pending = files.filter((f) => status.pending.includes(f.name));
-    return reviewMigrations(pending, manifest, existing);
+    const applied = files.filter((f) => !status.pending.includes(f.name));
+    return reviewMigrations(pending, manifest, existing, applied);
   }
 
   async generate(name: string): Promise<MigrationFile | null> {

@@ -161,6 +161,53 @@ describe("MySQL SQL", () => {
     ]);
   });
 
+  it("accepts a MODIFY that only appends ENUM values to the earlier definition", () => {
+    const init =
+      "CREATE TABLE `auth_sessions` (\n    `id` CHAR(36) NOT NULL,\n    `reason` ENUM('a', 'b') NULL,\n    PRIMARY KEY (`id`)\n);";
+    const check = (sql: string, earlier = [init]) =>
+      analyzeSql(sql, { tables: ["auth_sessions"], types: [] }, "selfauth", earlier).map(
+        (f) => f.kind,
+      );
+    expect(check("ALTER TABLE `auth_sessions` MODIFY `reason` ENUM('a', 'b', 'c') NULL;")).toEqual(
+      [],
+    );
+    expect(
+      check(
+        "ALTER TABLE `auth_sessions` ADD COLUMN `kind` ENUM('x') NULL DEFAULT 'x',\n    MODIFY `reason` ENUM('a', 'b', 'c') NULL;",
+      ),
+    ).toEqual([]);
+    // The latest earlier definition counts, including an earlier MODIFY.
+    expect(
+      check("ALTER TABLE `auth_sessions` MODIFY `reason` ENUM('a', 'b', 'c', 'd') NULL;", [
+        init,
+        "ALTER TABLE `auth_sessions` MODIFY `reason` ENUM('a', 'b', 'c') NULL;",
+      ]),
+    ).toEqual([]);
+    const flagged = ["alter_column_type"];
+    // Removing, reordering or renaming a value, or changing anything else, is not an append.
+    expect(check("ALTER TABLE `auth_sessions` MODIFY `reason` ENUM('a') NULL;")).toEqual(flagged);
+    expect(check("ALTER TABLE `auth_sessions` MODIFY `reason` ENUM('b', 'a', 'c') NULL;")).toEqual(
+      flagged,
+    );
+    expect(check("ALTER TABLE `auth_sessions` MODIFY `reason` ENUM('a', 'B', 'c') NULL;")).toEqual(
+      flagged,
+    );
+    expect(
+      check("ALTER TABLE `auth_sessions` MODIFY `reason` ENUM('a', 'b', 'c') NOT NULL;"),
+    ).toEqual(flagged);
+    expect(check("ALTER TABLE `auth_sessions` MODIFY `reason` TEXT NULL;")).toEqual(flagged);
+    // Without the earlier definition there is nothing to compare against.
+    expect(
+      check("ALTER TABLE `auth_sessions` MODIFY `reason` ENUM('a', 'b', 'c') NULL;", []),
+    ).toEqual(flagged);
+    expect(check("ALTER TABLE `auth_sessions` MODIFY `other` ENUM('a', 'b', 'c') NULL;")).toEqual(
+      flagged,
+    );
+    expect(
+      check("ALTER TABLE `auth_sessions` CHANGE `reason` `reason` ENUM('a', 'b', 'c') NULL;"),
+    ).toEqual(flagged);
+  });
+
   it("does not call dropping a key or index a dropped column", () => {
     expect(kinds("ALTER TABLE `auth_users` DROP FOREIGN KEY `fk`;", owned)).toEqual([
       "drop_constraint:auth_users",
@@ -187,5 +234,21 @@ describe("MySQL SQL", () => {
     const created = createdObjects(sql);
     expect(created.tables).toContain("auth_users");
     expect(analyzeSql(sql, { tables: created.tables, types: [] })).toEqual([]);
+  });
+
+  it("finds nothing to flag in the generated token migration, read after the first", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const read = (name: string) =>
+      readFile(
+        new URL(
+          `../../cli/template-variants/mysql/prisma/migrations/${name}/migration.sql`,
+          import.meta.url,
+        ),
+        "utf8",
+      );
+    const init = await read("20261116085533_selfauth_init");
+    const tokens = await read("20261210065756_selfauth_tokens");
+    const tables = [...createdObjects(init).tables, ...createdObjects(tokens).tables];
+    expect(analyzeSql(tokens, { tables, types: [] }, "selfauth", [init])).toEqual([]);
   });
 });

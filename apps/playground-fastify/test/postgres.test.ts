@@ -79,12 +79,14 @@ describe("ownership manifest", () => {
 
   it("every migration is purely additive and touches only SelfAuth objects", async () => {
     const owned = { tables: [] as string[], types: [] as string[] };
+    const earlier: string[] = [];
     for (const f of await migrationFiles()) {
       // A later migration may change the objects an earlier one created.
       const created = createdObjects(f.sql);
       owned.tables.push(...created.tables);
       owned.types.push(...created.types);
-      expect(analyzeSql(f.sql, owned), f.name).toEqual([]);
+      expect(analyzeSql(f.sql, owned, "selfauth", earlier), f.name).toEqual([]);
+      earlier.push(f.sql);
     }
   });
 });

@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   PrismaMigrationAdapter,
@@ -169,7 +169,21 @@ async function nativeDb(
       return { name, path, content: await readFile(join(dir, path), "utf8") };
     }),
   );
-  const plan = reviewMigrations(pending, options.manifest);
+  // Applied migrations, in order, so a later one is read against them.
+  const migrationsDir = join(dir, "db/migrations");
+  const appliedNames = existsSync(migrationsDir)
+    ? (await readdir(migrationsDir, { withFileTypes: true }))
+        .filter((d) => d.isDirectory() && !names.includes(d.name))
+        .map((d) => d.name)
+        .sort()
+    : [];
+  const applied = await Promise.all(
+    appliedNames.map(async (name) => {
+      const path = `db/migrations/${name}/migration.sql`;
+      return { name, path, content: await readFile(join(dir, path), "utf8") };
+    }),
+  );
+  const plan = reviewMigrations(pending, options.manifest, null, applied);
   printPlan(plan);
   if (command === "plan") return 0;
   if (plan.pending.length === 0) return 0;
