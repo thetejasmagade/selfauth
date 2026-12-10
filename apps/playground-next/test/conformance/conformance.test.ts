@@ -1,5 +1,4 @@
-import { fileURLToPath } from "node:url";
-import { appliesTo, loadAdapterRecord, loadCases, runCase } from "@selfauth/conformance";
+import { loadCasesFor, runCase } from "@selfauth/conformance";
 import { describe, it } from "vitest";
 import { TEST_DATABASE_URL } from "../postgres.ts";
 import { playgroundDriver } from "./driver.ts";
@@ -9,10 +8,7 @@ import { playgroundDriver } from "./driver.ts";
  * against the Next.js reference implementation, once per store.
  */
 // Cases for optional capabilities (specs/CONFORMANCE.md) run once the adapter record claims them.
-const record = await loadAdapterRecord(
-  fileURLToPath(new URL("../../../../conformance/adapters/next.json", import.meta.url)),
-);
-const cases = (await loadCases()).filter((c) => appliesTo(c, record.capabilities));
+const cases = await loadCasesFor("next");
 
 describe.concurrent("SelfAuth conformance — Next.js + in-memory store", () => {
   const driver = playgroundDriver("memory");

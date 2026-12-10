@@ -1,5 +1,4 @@
-import { fileURLToPath } from "node:url";
-import { appliesTo, loadAdapterRecord, loadCases, runCase } from "@selfauth/conformance";
+import { loadCasesFor, runCase } from "@selfauth/conformance";
 import { afterAll, describe, it } from "vitest";
 import { ginDriver } from "./driver.ts";
 import { startHarness } from "./harness.ts";
@@ -12,10 +11,7 @@ import { startHarness } from "./harness.ts";
  * database is configured.
  */
 // Cases for optional capabilities (specs/CONFORMANCE.md) run once the adapter record claims them.
-const record = await loadAdapterRecord(
-  fileURLToPath(new URL("../../../../conformance/adapters/gin.json", import.meta.url)),
-);
-const cases = (await loadCases()).filter((c) => appliesTo(c, record.capabilities));
+const cases = await loadCasesFor("gin");
 const harness = await startHarness();
 afterAll(() => harness.close());
 

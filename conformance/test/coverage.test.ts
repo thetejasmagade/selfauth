@@ -10,6 +10,7 @@ import {
   runSuite,
   computeCoverage,
   loadCases,
+  loadCasesFor,
   loadVerification,
   type ConformanceCase,
 } from "../src/index.js";
@@ -198,6 +199,12 @@ describe("optional capabilities", () => {
     });
     expect(results.map((r) => r.id)).toEqual([core[0]!.id]);
     expect(ran).toHaveLength(1);
+  });
+
+  it("gives each adapter only the cases for capabilities its record claims", async () => {
+    for (const adapter of ["express", "fastify", "gin", "flask", "next"]) {
+      expect((await loadCasesFor(adapter)).map((c) => c.id)).toEqual(core.map((c) => c.id));
+    }
   });
 
   it("refuses to run a token case until the runner implements the profile", async () => {
