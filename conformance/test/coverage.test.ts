@@ -202,15 +202,18 @@ describe("optional capabilities", () => {
   });
 
   it("gives each adapter only the cases for capabilities its record claims", async () => {
-    for (const adapter of ["express", "fastify", "gin", "flask", "next"]) {
-      expect((await loadCasesFor(adapter)).map((c) => c.id)).toEqual(core.map((c) => c.id));
+    // Express claims the token profile (proposals/jwt-access-tokens/PLAN.md, PR 2); the others don't yet.
+    const ids = (list: { id: string }[]) => list.map((c) => c.id);
+    expect(ids(await loadCasesFor("express"))).toEqual(ids([...core, ...token]));
+    for (const adapter of ["fastify", "gin", "flask", "next"]) {
+      expect(ids(await loadCasesFor(adapter))).toEqual(ids(core));
     }
   });
 
-  it("refuses to run a token case until the runner implements the profile", async () => {
-    await expect(runCase(token[0]!, () => Promise.reject(new Error("unused")))).rejects.toThrow(
-      /requires tokens/,
-    );
+  it("runs token cases like any other: the runner hands them to the driver", async () => {
+    await expect(
+      runCase(token[0]!, () => Promise.reject(new Error("driver reached"))),
+    ).rejects.toThrow(/driver reached/);
   });
 
   it("leaves unclaimed capabilities out of levels and sign-offs", () => {

@@ -8,6 +8,7 @@
       "auth_users",
       "auth_credentials",
       "auth_sessions",
+      "auth_refresh_tokens",
       "auth_roles",
       "auth_permissions",
       "auth_user_roles",
@@ -21,8 +22,9 @@
       "auth_account_state",
       "auth_credential_type",
       "auth_session_revoked_reason",
+      "auth_session_kind",
       "auth_event_outcome"
     ],
-    "migrations": ["20261116085533_selfauth_init"]
+    "migrations": ["20261116085533_selfauth_init", "20261210065756_selfauth_tokens"]
   }
 }

@@ -6,6 +6,7 @@ import {
   type AuthStore,
   type OneTimeTokenKind,
   type OneTimeTokenRecord,
+  type RefreshTokenRecord,
   type SecurityEventRecord,
   type SessionRecord,
   type SessionRevokedReason,
@@ -58,6 +59,9 @@ interface SessionDoc extends Omit<SessionRecord, "id"> {
   _id: string;
 }
 interface TokenDoc extends Omit<OneTimeTokenRecord, "id"> {
+  _id: string;
+}
+interface RefreshTokenDoc extends Omit<RefreshTokenRecord, "id"> {
   _id: string;
 }
 interface RoleDoc {
@@ -114,6 +118,8 @@ userSchema.index({ "roles.name": 1 });
 const sessionSchema = new Schema<SessionDoc>(
   {
     _id: { type: String, required: true },
+    // Token profile; documents written before it have no kind and count as cookie sessions.
+    kind: { type: String, default: "cookie" },
     tokenHash: { type: String, required: true },
     userId: { type: String, required: true },
     createdAt: { type: Date, required: true },
@@ -148,6 +154,20 @@ const tokenSchema = new Schema<TokenDoc>(
 );
 tokenSchema.index({ kind: 1, tokenHash: 1 }, { unique: true });
 tokenSchema.index({ userId: 1 });
+
+/** Token profile: single-use refresh tokens, stored as SHA-256 hashes (JWT-REFRESH-001). */
+const refreshTokenSchema = new Schema<RefreshTokenDoc>(
+  {
+    _id: { type: String, required: true },
+    sessionId: { type: String, required: true },
+    tokenHash: { type: String, required: true },
+    createdAt: { type: Date, required: true },
+    usedAt: { type: Date, default: null },
+  },
+  { ...schemaOptions, collection: "auth_refresh_tokens" },
+);
+refreshTokenSchema.index({ tokenHash: 1 }, { unique: true });
+refreshTokenSchema.index({ sessionId: 1 });
 
 const roleSchema = new Schema<RoleDoc>(
   {
@@ -222,7 +242,15 @@ const toUser = (doc: UserDoc): UserRecord => ({
   updatedAt: doc.updatedAt,
   deletedAt: doc.deletedAt,
 });
-const toSession = ({ _id, ...rest }: SessionDoc): SessionRecord => ({ id: _id, ...rest });
+const toSession = ({ _id, kind, ...rest }: SessionDoc): SessionRecord => ({
+  id: _id,
+  kind: kind ?? "cookie",
+  ...rest,
+});
+const toRefreshToken = ({ _id, ...rest }: RefreshTokenDoc): RefreshTokenRecord => ({
+  id: _id,
+  ...rest,
+});
 const toToken = ({ _id, ...rest }: TokenDoc): OneTimeTokenRecord => ({ id: _id, ...rest });
 
 export class MongooseAuthStore implements AuthStore {
@@ -230,6 +258,7 @@ export class MongooseAuthStore implements AuthStore {
   readonly users: Model<UserDoc>;
   readonly sessions: Model<SessionDoc>;
   readonly tokens: Model<TokenDoc>;
+  readonly refreshTokens: Model<RefreshTokenDoc>;
   readonly roles: Model<RoleDoc>;
   readonly events: Model<EventDoc>;
 
@@ -238,6 +267,7 @@ export class MongooseAuthStore implements AuthStore {
     this.users = connection.model<UserDoc>("AuthUser", userSchema);
     this.sessions = connection.model<SessionDoc>("AuthSession", sessionSchema);
     this.tokens = connection.model<TokenDoc>("AuthOneTimeToken", tokenSchema);
+    this.refreshTokens = connection.model<RefreshTokenDoc>("AuthRefreshToken", refreshTokenSchema);
     this.roles = connection.model<RoleDoc>("AuthRole", roleSchema);
     this.events = connection.model<EventDoc>("AuthSecurityEvent", eventSchema);
   }
@@ -248,6 +278,7 @@ export class MongooseAuthStore implements AuthStore {
       this.users,
       this.sessions,
       this.tokens,
+      this.refreshTokens,
       this.roles,
       this.events,
     ] as unknown as IndexedModel[];
@@ -399,6 +430,35 @@ export class MongooseAuthStore implements AuthStore {
       .sort({ createdAt: 1 })
       .lean();
     return (docs as SessionDoc[]).map(toSession);
+  }
+
+  // ── refresh tokens (token profile) ──
+  async createRefreshToken(token: RefreshTokenRecord) {
+    const { id, ...rest } = token;
+    await this.refreshTokens.create({ _id: id, ...rest });
+  }
+
+  async findRefreshToken(tokenHash: string) {
+    const doc = await this.refreshTokens
+      .findOne({ tokenHash: text(tokenHash, "tokenHash") })
+      .lean();
+    return doc ? toRefreshToken(doc as RefreshTokenDoc) : null;
+  }
+
+  async consumeRefreshToken(id: string, now: Date) {
+    // Conditional update: of concurrent refreshes exactly one succeeds (JWT-REFRESH-003).
+    const result = await this.refreshTokens.updateOne(
+      { _id: text(id, "id"), usedAt: null },
+      { $set: { usedAt: now } },
+    );
+    return result.modifiedCount === 1;
+  }
+
+  async useSessionRefreshTokens(sessionId: string, now: Date) {
+    await this.refreshTokens.updateMany(
+      { sessionId: text(sessionId, "sessionId"), usedAt: null },
+      { $set: { usedAt: now } },
+    );
   }
 
   // ── one-time tokens ──

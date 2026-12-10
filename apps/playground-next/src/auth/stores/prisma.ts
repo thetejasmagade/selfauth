@@ -8,6 +8,7 @@ import {
   type AuthStore,
   type OneTimeTokenKind,
   type OneTimeTokenRecord,
+  type RefreshTokenRecord,
   type SecurityEventRecord,
   type SessionRecord,
   type SessionRevokedReason,
@@ -50,6 +51,11 @@ type Tx = Prisma.TransactionClient;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (id: string): boolean => UUID.test(id);
+
+/** `kind` is nullable in the database (an added column); NULL means a cookie session. */
+const toSession = <T extends { kind: SessionRecord["kind"] | null }>(
+  row: T,
+): Omit<T, "kind"> & { kind: SessionRecord["kind"] } => ({ ...row, kind: row.kind ?? "cookie" });
 
 export class PrismaAuthStore implements AuthStore {
   readonly db: PrismaClient;
@@ -137,12 +143,14 @@ export class PrismaAuthStore implements AuthStore {
     await this.db.authSession.create({ data: session });
   }
 
-  findSessionByTokenHash(tokenHash: string) {
-    return this.db.authSession.findUnique({ where: { tokenHash } });
+  async findSessionByTokenHash(tokenHash: string) {
+    const row = await this.db.authSession.findUnique({ where: { tokenHash } });
+    return row ? toSession(row) : null;
   }
 
   async findSessionById(id: string) {
-    return isUuid(id) ? this.db.authSession.findUnique({ where: { id } }) : null;
+    const row = isUuid(id) ? await this.db.authSession.findUnique({ where: { id } }) : null;
+    return row ? toSession(row) : null;
   }
 
   async touchSession(id: string, lastSeenAt: Date, idleExpiresAt: Date) {
@@ -176,8 +184,8 @@ export class PrismaAuthStore implements AuthStore {
     return result.count;
   }
 
-  listActiveSessions(userId: string, now: Date) {
-    return this.db.authSession.findMany({
+  async listActiveSessions(userId: string, now: Date) {
+    const rows = await this.db.authSession.findMany({
       where: {
         userId,
         revokedAt: null,
@@ -185,6 +193,32 @@ export class PrismaAuthStore implements AuthStore {
         absoluteExpiresAt: { gt: now },
       },
       orderBy: { createdAt: "asc" },
+    });
+    return rows.map(toSession);
+  }
+
+  // ── refresh tokens (token profile) ──
+  async createRefreshToken(token: RefreshTokenRecord) {
+    await this.db.authRefreshToken.create({ data: token });
+  }
+
+  findRefreshToken(tokenHash: string) {
+    return this.db.authRefreshToken.findUnique({ where: { tokenHash } });
+  }
+
+  async consumeRefreshToken(id: string, now: Date) {
+    // Conditional update: of concurrent refreshes, exactly one changes the row (JWT-REFRESH-003).
+    const result = await this.db.authRefreshToken.updateMany({
+      where: { id, usedAt: null },
+      data: { usedAt: now },
+    });
+    return result.count === 1;
+  }
+
+  async useSessionRefreshTokens(sessionId: string, now: Date) {
+    await this.db.authRefreshToken.updateMany({
+      where: { sessionId, usedAt: null },
+      data: { usedAt: now },
     });
   }
 

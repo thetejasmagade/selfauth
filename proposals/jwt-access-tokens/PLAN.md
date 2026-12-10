@@ -30,7 +30,7 @@ These are the choices the spec makes. Each is easy to change now and expensive l
 | 4 | Refresh-token rotation grace period | None: strictly single-use | Simplest correct rule. Mobile clients must save the new token before using it; the docs show how. A grace window can be added later without breaking clients. |
 | 5 | Roles in the token | Off by default, opt-in | Claims go stale and leak; the issuer never uses them anyway. |
 | 6 | Browser use of the token endpoint | Refused unless the origin is allowed | Keeps refresh tokens out of `localStorage` by default (ADR 0008's main worry). |
-| 7 | Libraries | `jose` (TS), `go-jose/v4` (Go), `PyJWT[crypto]` (Python) | Maintained, support JWK, no `alg` from the header when the key is pinned. Adds one dependency per generated project, only when the profile is on. |
+| 7 | Libraries | `node:crypto` (TS), `go-jose/v4` (Go), `PyJWT[crypto]` (Python) | Node imports JWKs and signs ES256, EdDSA and RS256 natively, and the verification order is SelfAuth's own code in any case, so the TypeScript core adds no dependency (changed in PR 2; it was `jose`). The forged-token cases and a mutation test cover the verifier. Go and Python use maintained libraries with the algorithm pinned from the key. |
 | 8 | Key format | A private JWK in one environment variable | One line fits `.env` and every platform's secret store; PEM needs multi-line handling. |
 
 ## PR 0 — this proposal
@@ -78,7 +78,17 @@ Conformance:
 Done when: CI is green, the coverage rule counts every new MUST as covered, and no adapter claims
 the capability yet.
 
-## PR 2 — TypeScript core and Express
+## PR 2 — TypeScript core and Express (done)
+
+What landed differs from the outline below in four places:
+- `tokens.ts` uses `node:crypto` instead of `jose` (decision 7).
+- `Session.kind` is a nullable column with the default `cookie` (NULL counts as cookie). A
+  `NOT NULL` column makes Prisma rebuild the whole table on SQLite, which `selfauth db plan` flags
+  as destructive; a nullable one is a plain `ADD COLUMN` everywhere.
+- The migration ships to every backend now, Gin and Flask included (their `db/migrations` and
+  manifests), so PRs 4 and 5 only add code.
+- `scripts/sync-dialects.mjs` derives one MySQL and SQLite migration per PostgreSQL migration, from
+  the schema each migration left behind (`scripts/dialect-history/<migration>.prisma`).
 
 Core (`apps/playground/src/auth/core/`), shared later by Fastify and Next.js:
 - `tokens.ts`: key loading and validation (JWT-KEY-002), thumbprint `kid`, JWKS, `issueAccessToken`,

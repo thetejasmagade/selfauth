@@ -60,6 +60,10 @@
           "target": "src/auth/core/store.ts"
         },
         {
+          "source": "apps/playground/src/auth/core/tokens.ts",
+          "target": "src/auth/core/tokens.ts"
+        },
+        {
           "source": "apps/playground/src/auth/express/index.ts",
           "target": "src/auth/express/index.ts"
         },
@@ -271,6 +275,10 @@
         {
           "source": "apps/playground-fastify/src/auth/core/store.ts",
           "target": "src/auth/core/store.ts"
+        },
+        {
+          "source": "apps/playground-fastify/src/auth/core/tokens.ts",
+          "target": "src/auth/core/tokens.ts"
         },
         {
           "source": "apps/playground-fastify/src/auth/fastify/index.ts",
@@ -1032,6 +1040,10 @@
           "target": "src/auth/core/store.ts"
         },
         {
+          "source": "apps/playground-next/src/auth/core/tokens.ts",
+          "target": "src/auth/core/tokens.ts"
+        },
+        {
           "source": "apps/playground-next/src/auth/next/index.ts",
           "target": "src/auth/next/index.ts"
         },
@@ -1457,6 +1469,7 @@
     "collections": [
       "auth_users",
       "auth_sessions",
+      "auth_refresh_tokens",
       "auth_one_time_tokens",
       "auth_roles",
       "auth_security_events",

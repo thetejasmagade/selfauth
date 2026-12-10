@@ -12,6 +12,7 @@
       "auth_users",
       "auth_credentials",
       "auth_sessions",
+      "auth_refresh_tokens",
       "auth_roles",
       "auth_permissions",
       "auth_user_roles",
@@ -25,10 +26,12 @@
       "auth_account_state",
       "auth_credential_type",
       "auth_session_revoked_reason",
+      "auth_session_kind",
       "auth_event_outcome"
     ],
     "migrations": [
-      "20261116085533_selfauth_init"
+      "20261116085533_selfauth_init",
+      "20261210065756_selfauth_tokens"
     ]
   },
   "options": {
@@ -104,12 +107,17 @@
     {
       "path": "src/auth/core/service.ts",
       "template": "next:apps/playground-next/src/auth/core/service.ts",
-      "sha256": "6480224b43d202b6cf756f8d16d5b8e4322326ca3813941bb8e2e720aadebae2"
+      "sha256": "2fae604d31c094e8b9194a5879106136a17515e7b674aedaf6c2a969b41c994e"
     },
     {
       "path": "src/auth/core/store.ts",
       "template": "next:apps/playground-next/src/auth/core/store.ts",
-      "sha256": "59fc9be327a77ccdf092499c8047ab77c21328a6f713fed7f06999be1ac9a6ae"
+      "sha256": "2ef5c740af67ac8a21c6ece3c168dbc3e6913fca4b38168645669c8e6067d14e"
+    },
+    {
+      "path": "src/auth/core/tokens.ts",
+      "template": "next:apps/playground-next/src/auth/core/tokens.ts",
+      "sha256": "6b34fdeaa1f4106991ef151aa1c47f4aba02a0ef45b109048aa19c95913a5400"
     },
     {
       "path": "src/auth/next/index.ts",
@@ -124,7 +132,7 @@
     {
       "path": "src/auth/stores/memory.ts",
       "template": "next:apps/playground-next/src/auth/stores/memory.ts",
-      "sha256": "50f5f8857448e1dc832267c30edd6735474ab46b3ae352740dca3fabe4994ee1"
+      "sha256": "f39746919ac847f86061d0f206841adbb6cf675f034c25c371a1d0e85a41215e"
     },
     {
       "path": "src/lib/auth.ts",
@@ -164,7 +172,7 @@
     {
       "path": "src/config/env.ts",
       "template": "next:apps/playground-next/src/config/env.ts",
-      "sha256": "1cf850e9a77fd9c78cebf36d5279627df10d7ca12ab2a6b991941e15a5303bfe"
+      "sha256": "8f8fa655eb15a0e880ae8ef99f0441eb0549969c3f31da9093c1acd4ede46304"
     },
     {
       "path": "src/http/errors.ts",
@@ -199,7 +207,7 @@
     {
       "path": "src/auth/stores/prisma.ts",
       "template": "next:apps/playground-next/src/auth/stores/prisma.ts",
-      "sha256": "28e38649fa3495c56b5836a36f9f7ead7ea7da7e0e60cbb18eebf0b45ef0de98"
+      "sha256": "6215ed75adfc12f708c8cd96cbdb4531c092e181fd4258e415bfae9e4f938f96"
     },
     {
       "path": "src/scripts/seed.ts",
@@ -219,12 +227,17 @@
     {
       "path": "prisma/schema.prisma",
       "template": "next:apps/playground-next/prisma/schema.prisma",
-      "sha256": "d8b6cf8f7854d5dd53208b321ed791de9e153edb6b1e26c80aae1fd8f061c772"
+      "sha256": "9aee32d29b0d6ae6483264aeef0b6ab8e1085db9d2f08e3d62b217eb1a4c50bf"
     },
     {
       "path": "prisma/migrations/20261116085533_selfauth_init/migration.sql",
       "template": "next:apps/playground-next/prisma/migrations/20261116085533_selfauth_init/migration.sql",
       "sha256": "4b96df56e14b423e4a4999ff93d0dcea17d7d8a91c6dddda0267d7bf416436d0"
+    },
+    {
+      "path": "prisma/migrations/20261210065756_selfauth_tokens/migration.sql",
+      "template": "next:apps/playground-next/prisma/migrations/20261210065756_selfauth_tokens/migration.sql",
+      "sha256": "26455d4ccf2ba832084ba3a1d8fc79e8967478ad89bf4079204bf871632055b1"
     },
     {
       "path": "prisma/migrations/migration_lock.toml",

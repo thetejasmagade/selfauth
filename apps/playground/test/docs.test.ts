@@ -1,3 +1,4 @@
+import { parseConfig } from "@selfauth/spec";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -30,6 +31,37 @@ describe("docs/api/http.md", () => {
       .map((m) => m[1]!)
       .sort();
     expect(registered.length).toBeGreaterThan(10);
+    expect(documented).toEqual(registered);
+  });
+
+  it("lists exactly the token routes the router adds when the token profile is on", async () => {
+    const { auth, config } = await buildTestApp({
+      config: parseConfig({
+        adapter: { backend: "express", database: "postgresql", orm: "prisma" },
+        authentication: {
+          tokens: { enabled: true, issuer: "https://api.example.test", audience: "example" },
+        },
+      }),
+    });
+    const stack = (auth.router as unknown as { stack: Layer[] }).stack;
+    const main = new Set(
+      [...doc("http.md").matchAll(/^\| `((?:GET|POST|PUT|PATCH|DELETE) \/[^`]+)` \|/gm)].map(
+        (m) => m[1]!,
+      ),
+    );
+    const registered = stack
+      .filter((l) => l.route)
+      .flatMap((l) =>
+        Object.keys(l.route!.methods).map(
+          (m) => `${m.toUpperCase()} ${config.http.basePath}${l.route!.path}`,
+        ),
+      )
+      .filter((r) => !main.has(r))
+      .sort();
+    const documented = [...doc("http.md").matchAll(/^\| (GET|POST) \| `(\/[^`]+)` \|/gm)]
+      .map((m) => `${m[1]} ${m[2]}`)
+      .sort();
+    expect(registered).toHaveLength(4);
     expect(documented).toEqual(registered);
   });
 });

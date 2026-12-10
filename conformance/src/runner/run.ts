@@ -1,3 +1,13 @@
+import {
+  createHash,
+  createHmac,
+  createPrivateKey,
+  createPublicKey,
+  generateKeyPairSync,
+  sign,
+  type JsonWebKey,
+  type KeyObject,
+} from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { parseConfig, type SelfAuthConfig } from "@selfauth/spec";
 import type { ConformanceCase, Expectation, Step } from "../schema.js";
@@ -11,6 +21,52 @@ export const BASE_CONFIG = {
 
 export const APP_BASE_URL = "https://app.example.test";
 const HARNESS = "/__conformance";
+
+/** Token-profile operations, sent the way a native client sends them (TOKEN_PROFILE.md). */
+const TOKEN_OPS = new Set(["tokenLogin", "refresh", "revokeToken", "getJwks"]);
+
+const b64json = (value: unknown) =>
+  Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
+
+function decodeSegment(segment: string | undefined): Record<string, unknown> | undefined {
+  try {
+    const value: unknown = JSON.parse(Buffer.from(segment ?? "", "base64url").toString("utf8"));
+    return value && typeof value === "object" ? (value as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** RFC 7638 thumbprint of a public JWK. */
+function thumbprint(jwk: Record<string, unknown>): string | undefined {
+  const members = {
+    EC: ["crv", "kty", "x", "y"],
+    OKP: ["crv", "kty", "x"],
+    RSA: ["e", "kty", "n"],
+  }[String(jwk["kty"])];
+  if (!members) return undefined;
+  const canonical = `{${members.map((m) => `"${m}":${JSON.stringify(jwk[m])}`).join(",")}}`;
+  return createHash("sha256").update(canonical, "utf8").digest("base64url");
+}
+
+/** Signs with the algorithm the key's type implies (ES256, EdDSA or RS256). */
+function signWithKey(key: KeyObject, data: string): string {
+  const bytes = Buffer.from(data, "ascii");
+  const signature =
+    key.asymmetricKeyType === "ed25519"
+      ? sign(null, bytes, key)
+      : key.asymmetricKeyType === "ec"
+        ? sign("sha256", bytes, { key, dsaEncoding: "ieee-p1363" })
+        : sign("sha256", bytes, key);
+  return signature.toString("base64url");
+}
+
+/** A new key of the same type as `jwk`, for tokens signed by a stranger. */
+function foreignKey(jwk: JsonWebKey): KeyObject {
+  if (jwk.kty === "EC") return generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey;
+  if (jwk.kty === "OKP") return generateKeyPairSync("ed25519").privateKey;
+  return generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey;
+}
 
 interface Client {
   cookies: Map<string, string>;
@@ -80,13 +136,6 @@ export async function runCase(
   testCase: ConformanceCase,
   createDriver: DriverFactory,
 ): Promise<void> {
-  if (testCase.requires) {
-    // The token-profile operations get their HTTP mapping with the first adapter that implements
-    // them (proposals/jwt-access-tokens/PLAN.md, PR 2). Until then such a case cannot run.
-    throw new Error(
-      `${testCase.id} requires ${testCase.requires.join(", ")}, which this runner cannot execute yet`,
-    );
-  }
   const config: SelfAuthConfig = parseConfig(deepMerge(BASE_CONFIG, testCase.config ?? {}));
   const driver = await createDriver({
     config,
@@ -264,9 +313,76 @@ class Runner {
       }
       case "rawRequest":
         return this.raw(step, input);
-      default:
-        return this.http(step.as, this.operationRequest(step.op, input), {});
+      case "forgeToken":
+        return this.ok({ token: await this.forgeToken(input) });
+      case "rotateSigningKey":
+        if (!driver.rotateSigningKey) throw new Error("the driver cannot rotate signing keys");
+        await driver.rotateSigningKey();
+        return this.ok({});
+      default: {
+        const bearer = step.bearer === undefined ? undefined : String(this.resolve(step.bearer));
+        const native = TOKEN_OPS.has(step.op) || bearer !== undefined;
+        return this.http(step.as, this.operationRequest(step.op, input), {
+          native,
+          ...(bearer !== undefined ? { headers: { authorization: `Bearer ${bearer}` } } : {}),
+        });
+      }
     }
+  }
+
+  /**
+   * `forgeToken`: a copy of an issued access token with changed header members or claims, signed
+   * as `signWith` says (CONFORMANCE.md).
+   */
+  private async forgeToken(input: Record<string, unknown>): Promise<string> {
+    const keys = await this.driver.tokenKeys?.();
+    if (!keys) throw new Error("the driver does not expose its token keys");
+    const [headerPart, payloadPart, signaturePart = ""] = String(input["token"]).split(".");
+    const header: Record<string, unknown> = {
+      ...decodeSegment(headerPart),
+      ...(input["header"] as Record<string, unknown> | undefined),
+    };
+    const claims: Record<string, unknown> = {
+      ...decodeSegment(payloadPart),
+      ...(input["claims"] as Record<string, unknown> | undefined),
+    };
+    const shift = Number(input["shiftSeconds"] ?? 0);
+    if (shift) {
+      claims["iat"] = Number(claims["iat"]) + shift;
+      claims["exp"] = Number(claims["exp"]) + shift;
+    }
+    if (input["padToBytes"] !== undefined) claims["pad"] = "x".repeat(Number(input["padToBytes"]));
+
+    const signWith = String(input["signWith"] ?? "current");
+    const current = createPrivateKey({ key: keys.current as never, format: "jwk" });
+    let key: KeyObject;
+    switch (signWith) {
+      case "keep":
+        return `${b64json(header)}.${b64json(claims)}.${signaturePart}`;
+      case "none":
+        header["alg"] = "none";
+        return `${b64json(header)}.${b64json(claims)}.`;
+      case "hs256-public-key": {
+        // Algorithm confusion: the public key used as an HMAC secret.
+        header["alg"] = "HS256";
+        const secret = createPublicKey(current).export({ type: "spki", format: "pem" });
+        const input2 = `${b64json(header)}.${b64json(claims)}`;
+        return `${input2}.${createHmac("sha256", secret).update(input2).digest("base64url")}`;
+      }
+      case "previous":
+        if (!keys.previous) throw new Error("the driver has no previous key");
+        key = createPrivateKey({ key: keys.previous as never, format: "jwk" });
+        break;
+      case "foreign":
+        key = foreignKey(keys.current);
+        if (input["embedSigningKey"] === true)
+          header["jwk"] = createPublicKey(key).export({ format: "jwk" });
+        break;
+      default:
+        key = current;
+    }
+    const signingInput = `${b64json(header)}.${b64json(claims)}`;
+    return `${signingInput}.${signWithKey(key, signingInput)}`;
   }
 
   private records(records: Record<string, unknown>[], where: unknown): View {
@@ -332,6 +448,14 @@ class Runner {
           "DELETE",
           `${b}/admin/users/${encodeURIComponent(String(user))}/roles/${encodeURIComponent(String(input["role"]))}`,
         );
+      case "tokenLogin":
+        return req("POST", `${b}/token`, input);
+      case "refresh":
+        return req("POST", `${b}/token/refresh`, input);
+      case "revokeToken":
+        return req("POST", `${b}/token/revoke`, input);
+      case "getJwks":
+        return req("GET", `${b}/.well-known/jwks.json`);
       case "callProtected": {
         const resource = input["resource"] as { type: string; id: string } | undefined;
         const permission = encodeURIComponent(String(input["permission"] ?? ""));
@@ -376,7 +500,11 @@ class Runner {
     if (input["bodySizeBytes"] !== undefined) {
       request.body = JSON.stringify({ padding: "x".repeat(Number(input["bodySizeBytes"])) });
     }
+    const query = input["query"] as Record<string, string> | undefined;
+    if (query)
+      request.path += `${request.path.includes("?") ? "&" : "?"}${new URLSearchParams(query)}`;
     return this.http(step.as, request, {
+      native: TOKEN_OPS.has(operation),
       headers: input["headers"] as Record<string, string> | undefined,
       omitHeaders: input["omitHeaders"] as string[] | undefined,
       cookie: input["cookie"] as string | undefined,
@@ -394,15 +522,19 @@ class Runner {
       cookie?: string | undefined;
       csrfToken?: string | undefined;
       omitCsrfToken?: boolean;
+      /** A native client (token operations, bearer steps): no cookies, CSRF or browser headers. */
+      native?: boolean;
     },
   ): Promise<StepResult> {
-    const client = this.client(clientName);
-    // Defaults model a same-origin browser request from this client.
+    const native = overrides.native === true;
+    const client = native ? { cookies: new Map<string, string>() } : this.client(clientName);
+    // Defaults model a same-origin browser request from this client, or a native client.
     const headers: Record<string, string> = {
       "content-type": "application/json",
       "user-agent": "selfauth-conformance/0.1",
-      "sec-fetch-site": "same-origin",
-      [this.csrfHeader]: client.csrfToken ?? "1",
+      ...(native
+        ? {}
+        : { "sec-fetch-site": "same-origin", [this.csrfHeader]: client.csrfToken ?? "1" }),
     };
     const jar =
       overrides.cookie !== undefined
@@ -437,8 +569,10 @@ class Runner {
     if (session && isClearing(session) && updateJar) delete client.csrfToken;
 
     const header: Record<string, string> = {};
-    for (const [k, v] of Object.entries(response.headers))
+    for (const [k, v] of Object.entries(response.headers)) {
+      if (Array.isArray(v) && v.length === 0) continue; // `set-cookie: []` means no header
       header[k] = Array.isArray(v) ? v.join(", ") : v;
+    }
     const code = (body?.["error"] as { code?: string } | undefined)?.code;
 
     const view: View = {
@@ -464,6 +598,21 @@ class Runner {
           }
         : undefined,
     };
+    // Token profile views: the decoded access token, and the JWKS's key IDs.
+    if (typeof body?.["accessToken"] === "string") {
+      const [h, p] = (body["accessToken"] as string).split(".");
+      const claims = decodeSegment(p);
+      view["jwt"] = {
+        header: decodeSegment(h),
+        claims,
+        lifetimeSeconds: Number(claims?.["exp"]) - Number(claims?.["iat"]),
+      };
+    }
+    if (Array.isArray(body?.["keys"])) {
+      const keys = body["keys"] as Record<string, unknown>[];
+      view["kids"] = keys.map((k) => k["kid"]);
+      view["thumbprintsMatch"] = keys.length > 0 && keys.every((k) => k["kid"] === thumbprint(k));
+    }
     if (Array.isArray(body?.["ids"])) {
       view["ids"] = body["ids"];
       view["driver"] = { queryFiltered: this.driver.lastListQueryFiltered() };

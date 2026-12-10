@@ -12,6 +12,7 @@
       "auth_users",
       "auth_credentials",
       "auth_sessions",
+      "auth_refresh_tokens",
       "auth_roles",
       "auth_permissions",
       "auth_user_roles",
@@ -25,10 +26,12 @@
       "auth_account_state",
       "auth_credential_type",
       "auth_session_revoked_reason",
+      "auth_session_kind",
       "auth_event_outcome"
     ],
     "migrations": [
-      "20261116085533_selfauth_init"
+      "20261116085533_selfauth_init",
+      "20261210065756_selfauth_tokens"
     ]
   },
   "options": {
@@ -49,7 +52,7 @@
     {
       "path": "src/selfauth/auth/index.ts",
       "template": "express:apps/playground/src/auth/index.ts",
-      "sha256": "738fa3dfc21716460128bf86801d1f56c83d9d3650427862dc916dfa847d4627"
+      "sha256": "f52ff66e9f7e7e28f30883de46cc855cd57f1dc3a39e7391a0c401d5081cab20"
     },
     {
       "path": "src/selfauth/auth/core/authorization.ts",
@@ -104,27 +107,32 @@
     {
       "path": "src/selfauth/auth/core/service.ts",
       "template": "express:apps/playground/src/auth/core/service.ts",
-      "sha256": "6480224b43d202b6cf756f8d16d5b8e4322326ca3813941bb8e2e720aadebae2"
+      "sha256": "2fae604d31c094e8b9194a5879106136a17515e7b674aedaf6c2a969b41c994e"
     },
     {
       "path": "src/selfauth/auth/core/store.ts",
       "template": "express:apps/playground/src/auth/core/store.ts",
-      "sha256": "59fc9be327a77ccdf092499c8047ab77c21328a6f713fed7f06999be1ac9a6ae"
+      "sha256": "2ef5c740af67ac8a21c6ece3c168dbc3e6913fca4b38168645669c8e6067d14e"
+    },
+    {
+      "path": "src/selfauth/auth/core/tokens.ts",
+      "template": "express:apps/playground/src/auth/core/tokens.ts",
+      "sha256": "6b34fdeaa1f4106991ef151aa1c47f4aba02a0ef45b109048aa19c95913a5400"
     },
     {
       "path": "src/selfauth/auth/express/index.ts",
       "template": "express:apps/playground/src/auth/express/index.ts",
-      "sha256": "863862211f0ac29c85492a5a77ed62df44ee3215c9c26affa0d1b97d9d3dbdb1"
+      "sha256": "91d45b078d6b0e5f42451474b8273b8f5752a83fbde255211efb41c0a79967e8"
     },
     {
       "path": "src/selfauth/auth/stores/memory.ts",
       "template": "express:apps/playground/src/auth/stores/memory.ts",
-      "sha256": "50f5f8857448e1dc832267c30edd6735474ab46b3ae352740dca3fabe4994ee1"
+      "sha256": "f39746919ac847f86061d0f206841adbb6cf675f034c25c371a1d0e85a41215e"
     },
     {
       "path": "src/selfauth/config/env.ts",
       "template": "express:apps/playground/src/config/env.ts",
-      "sha256": "1cf850e9a77fd9c78cebf36d5279627df10d7ca12ab2a6b991941e15a5303bfe"
+      "sha256": "8f8fa655eb15a0e880ae8ef99f0441eb0549969c3f31da9093c1acd4ede46304"
     },
     {
       "path": "src/selfauth/http/request-id.ts",
@@ -149,7 +157,7 @@
     {
       "path": "src/selfauth/auth/stores/prisma.ts",
       "template": "express:apps/playground/src/auth/stores/prisma.ts",
-      "sha256": "28e38649fa3495c56b5836a36f9f7ead7ea7da7e0e60cbb18eebf0b45ef0de98"
+      "sha256": "6215ed75adfc12f708c8cd96cbdb4531c092e181fd4258e415bfae9e4f938f96"
     },
     {
       "path": "src/selfauth/scripts/seed.ts",
@@ -169,12 +177,17 @@
     {
       "path": "prisma/schema.prisma",
       "template": "express:apps/playground/prisma/schema.prisma",
-      "sha256": "28d22ae8f8ac226c1990652a526dd9c9a241dd1d78bae7c096de17cfb6d6dceb"
+      "sha256": "20a3a1158414101e9bd1e1063791e44fc0265065d10bf1b1d97aa2ec1ebabff5"
     },
     {
       "path": "prisma/migrations/20261116085533_selfauth_init/migration.sql",
       "template": "express:apps/playground/prisma/migrations/20261116085533_selfauth_init/migration.sql",
       "sha256": "4b96df56e14b423e4a4999ff93d0dcea17d7d8a91c6dddda0267d7bf416436d0"
+    },
+    {
+      "path": "prisma/migrations/20261210065756_selfauth_tokens/migration.sql",
+      "template": "express:apps/playground/prisma/migrations/20261210065756_selfauth_tokens/migration.sql",
+      "sha256": "26455d4ccf2ba832084ba3a1d8fc79e8967478ad89bf4079204bf871632055b1"
     },
     {
       "path": "prisma/migrations/migration_lock.toml",

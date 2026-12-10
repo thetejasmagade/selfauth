@@ -12,6 +12,7 @@
       "auth_users",
       "auth_credentials",
       "auth_sessions",
+      "auth_refresh_tokens",
       "auth_roles",
       "auth_permissions",
       "auth_user_roles",
@@ -25,10 +26,12 @@
       "auth_account_state",
       "auth_credential_type",
       "auth_session_revoked_reason",
+      "auth_session_kind",
       "auth_event_outcome"
     ],
     "migrations": [
-      "20261116085533_selfauth_init"
+      "20261116085533_selfauth_init",
+      "20261210065756_selfauth_tokens"
     ]
   },
   "options": {
@@ -66,6 +69,11 @@
       "path": "db/migrations/20261116085533_selfauth_init/migration.sql",
       "template": "gin:apps/playground-gin/db/migrations/20261116085533_selfauth_init/migration.sql",
       "sha256": "4b96df56e14b423e4a4999ff93d0dcea17d7d8a91c6dddda0267d7bf416436d0"
+    },
+    {
+      "path": "db/migrations/20261210065756_selfauth_tokens/migration.sql",
+      "template": "gin:apps/playground-gin/db/migrations/20261210065756_selfauth_tokens/migration.sql",
+      "sha256": "26455d4ccf2ba832084ba3a1d8fc79e8967478ad89bf4079204bf871632055b1"
     },
     {
       "path": "go.mod",

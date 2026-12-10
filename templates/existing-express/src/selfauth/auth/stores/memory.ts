@@ -3,6 +3,7 @@ import {
   type AuthStore,
   type OneTimeTokenKind,
   type OneTimeTokenRecord,
+  type RefreshTokenRecord,
   type SecurityEventRecord,
   type SessionRecord,
   type SessionRevokedReason,
@@ -36,6 +37,7 @@ export class MemoryAuthStore implements AuthStore {
   readonly credentials = new Map<string, CredentialRecord>();
   readonly sessions = new Map<string, SessionRecord>();
   readonly tokens = new Map<string, OneTimeTokenRecord>();
+  readonly refreshTokens = new Map<string, RefreshTokenRecord>();
   readonly roles = new Map<string, string[]>();
   readonly userRoles: UserRoleRecord[] = [];
   readonly events: SecurityEventRecord[] = [];
@@ -163,6 +165,31 @@ export class MemoryAuthStore implements AuthStore {
       .map((s) => this.copy(s));
   }
 
+  async createRefreshToken(token: RefreshTokenRecord) {
+    for (const t of this.refreshTokens.values()) {
+      if (t.tokenHash === token.tokenHash) throw new Error("duplicate refresh token hash");
+    }
+    this.refreshTokens.set(token.id, this.copy(token));
+  }
+
+  async findRefreshToken(tokenHash: string) {
+    for (const t of this.refreshTokens.values()) if (t.tokenHash === tokenHash) return this.copy(t);
+    return null;
+  }
+
+  async consumeRefreshToken(id: string, now: Date) {
+    const t = this.refreshTokens.get(id);
+    if (!t || t.usedAt) return false;
+    t.usedAt = now;
+    return true;
+  }
+
+  async useSessionRefreshTokens(sessionId: string, now: Date) {
+    for (const t of this.refreshTokens.values()) {
+      if (t.sessionId === sessionId && !t.usedAt) t.usedAt = now;
+    }
+  }
+
   async createToken(token: OneTimeTokenRecord) {
     this.tokens.set(token.id, this.copy(token));
   }
@@ -247,6 +274,8 @@ export class MemoryAuthStore implements AuthStore {
           return [...this.credentials.values()];
         case "session":
           return [...this.sessions.values()];
+        case "refreshToken":
+          return [...this.refreshTokens.values()];
         case "passwordResetToken":
           return [...this.tokens.values()].filter((t) => t.kind === "passwordReset");
         case "emailVerificationToken":
@@ -271,7 +300,9 @@ export class MemoryAuthStore implements AuthStore {
           ? this.sessions.values()
           : entity === "credential"
             ? this.credentials.values()
-            : this.tokens.values();
+            : entity === "refreshToken"
+              ? this.refreshTokens.values()
+              : this.tokens.values();
     for (const record of source) {
       if (match(record as Record<string, unknown>)) Object.assign(record, set);
     }
