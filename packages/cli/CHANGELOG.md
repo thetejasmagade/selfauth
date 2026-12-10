@@ -1,5 +1,13 @@
 # @selfauth/cli
 
+## 0.21.0
+
+### Patch Changes
+
+- Updated dependencies [975aaf8]
+  - @selfauth/spec@0.21.0
+  - @selfauth/migration@0.21.0
+
 ## 0.20.0
 
 ### Minor Changes
