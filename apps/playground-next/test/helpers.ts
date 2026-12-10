@@ -7,6 +7,8 @@ import {
   syncRoles,
   type Auth,
 } from "../src/auth/index.ts";
+import { generateKeyPairSync } from "node:crypto";
+import { loadSigningKey, TokenKeyRing, type TokenAlgorithm } from "../src/auth/core/tokens.ts";
 import { createLogger, MemoryLogSink } from "../src/auth/core/logger.ts";
 import type { RateLimitStore } from "../src/auth/core/rate-limit.ts";
 import type { AuthStore } from "../src/auth/core/store.ts";
@@ -20,6 +22,17 @@ export const TEST_BASE_URL = "https://app.example.test";
 export const TEST_CSRF_SECRET = Buffer.alloc(32, 7);
 
 export type StoreKind = "memory" | "postgres";
+
+/** A fresh private signing key as a JWK, for the token profile in tests. */
+export function testSigningJwk(algorithm: TokenAlgorithm = "ES256") {
+  const { privateKey } =
+    algorithm === "ES256"
+      ? generateKeyPairSync("ec", { namedCurve: "P-256" })
+      : algorithm === "EdDSA"
+        ? generateKeyPairSync("ed25519")
+        : generateKeyPairSync("rsa", { modulusLength: 2048 });
+  return privateKey.export({ format: "jwk" });
+}
 
 export interface TestApp {
   app: TestRouter;
@@ -37,6 +50,8 @@ export interface TestApp {
   mailer: MemoryMailer;
   clock: ManualClock;
   logs: MemoryLogSink;
+  /** Token profile keys, when the configuration enables it. */
+  tokenKeys?: TokenKeyRing;
   close(): Promise<void>;
 }
 
@@ -75,6 +90,10 @@ export async function buildTestApp(
   const mailer = new MemoryMailer();
   const clock = new ManualClock();
   const logs = new MemoryLogSink();
+  const tokenConfig = config.authentication.tokens;
+  const tokenKeys = tokenConfig?.enabled
+    ? new TokenKeyRing(loadSigningKey(testSigningJwk(tokenConfig.algorithm), tokenConfig.algorithm))
+    : undefined;
   const auth = createAuth({
     config,
     store,
@@ -87,6 +106,7 @@ export async function buildTestApp(
     socketAddress: () => "127.0.0.1",
     csrfSecret: TEST_CSRF_SECRET,
     ...(rateLimitStore ? { rateLimitStore } : {}),
+    ...(tokenKeys ? { tokenKeys } : {}),
   });
   const app = new TestRouter(auth, config.http.basePath);
   options.mount?.(app, auth);
@@ -106,6 +126,7 @@ export async function buildTestApp(
     mailer,
     clock,
     logs,
+    ...(tokenKeys ? { tokenKeys } : {}),
     close,
   };
 }

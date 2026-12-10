@@ -120,7 +120,12 @@ property test that random edits to a valid token never verify.
 
 Done when: Express claims `tokens` in `conformance/adapters/express.json` on every store.
 
-## PR 3 — Fastify and Next.js
+## PR 3 — Fastify and Next.js (done)
+
+Landed as outlined. Two details: the Next.js auth routes normally force `Cache-Control: no-store`,
+so the pipeline now leaves a header a route set itself (the JWKS's `public, max-age=300`); and each
+app has a small `tokens.test.ts` for its own `createAuth`, while key validation stays tested once in
+the shared core (kept identical by `shared-files.test.ts`).
 
 Both reuse the core from PR 2; the work is the binding.
 - `apps/playground-fastify`: routes, the bearer hook, CORS and CSRF changes, the same migration.

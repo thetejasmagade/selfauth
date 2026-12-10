@@ -68,7 +68,7 @@
     }
   ],
   "independentAudit": false,
-  "capabilities": [],
+  "capabilities": ["tokens"],
   "limitations": [
     "SQLite is a single file on one host. It is claimed at authorization level, not production: the production profile expects a shared store for rate limits across instances (SEC-RATE-006), and SQLite does not give you that across machines.",
     "MySQL is claimed at authorization level, not production, until its production profile has been reviewed (isolation level, deadlock handling and collation were chosen and tested, not audited).",
@@ -374,6 +374,49 @@
       "method": "schema-test",
       "evidence": ["packages/spec/test/config.test.ts"],
       "finding": "The schema rejects an unsupported major specVersion."
+    },
+    {
+      "requirement": "JWT-SCOPE-003",
+      "method": "code-review",
+      "evidence": [
+        "apps/playground-next/src/auth/next/index.ts",
+        "apps/playground-next/src/auth/core/service.ts"
+      ],
+      "finding": "The only token routes are /token, /token/refresh, /token/revoke and the JWKS; tokenLogin takes an email and password only. There is no client registration, consent, scope or ID-token code."
+    },
+    {
+      "requirement": "JWT-VERIFY-005",
+      "method": "code-review",
+      "evidence": ["apps/playground-next/src/auth/core/service.ts"],
+      "finding": "authenticateBearer() keeps only sub and sid from the token and builds the context in sessionContext(), which reads roles and permissions from the store; the roles and permissions claims are only written, in issueTokenPair()."
+    },
+    {
+      "requirement": "JWT-EXT-001",
+      "method": "documentation",
+      "evidence": ["website/reference/access-tokens.md"],
+      "finding": "The guide verifies against the JWKS in TypeScript (jose), Go (go-jose v4) and Python (PyJWT), pinning ES256 and checking typ, iss, aud and exp."
+    },
+    {
+      "requirement": "JWT-EXT-002",
+      "method": "documentation",
+      "evidence": ["website/reference/access-tokens.md"],
+      "finding": "\"What another service can't know\" states that a revoked session's access token stays valid for other services until it expires, that role claims can be as old, and to call GET /auth/me instead."
+    },
+    {
+      "requirement": "JWT-KEY-001",
+      "method": "adapter-test",
+      "evidence": ["apps/playground/test/tokens.test.ts", "apps/playground-next/src/config/env.ts"],
+      "finding": "The keys come from SELFAUTH_TOKEN_SIGNING_KEY(_PREVIOUS) through loadEnv (env.ts is shared with Express, which tests it); the configuration schema rejects a key field."
+    },
+    {
+      "requirement": "JWT-KEY-002",
+      "method": "adapter-test",
+      "evidence": [
+        "apps/playground-next/test/tokens.test.ts",
+        "apps/playground/test/tokens.test.ts",
+        "apps/playground-next/src/auth/core/tokens.ts"
+      ],
+      "finding": "This app's createAuth() refuses a missing or other-algorithm key (its tokens.test.ts); loadSigningKey() in the shared core, identical to Express's (shared-files.test.ts), refuses a malformed, public-only, P-384-for-ES256 and 1024-bit RSA key (the Express tokens.test.ts)."
     }
   ]
 }

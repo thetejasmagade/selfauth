@@ -57,9 +57,9 @@ These routes need a permission plus a recent password entry, within `authorizati
 
 Some rules are enforced for you: you can't grant a permission you don't hold, and the last administrator can't be removed, suspended or deleted. The first administrator is created on the server. See [Permissions and roles](/express/permissions).
 
-## Access tokens (Express)
+## Access tokens
 
-With [the token profile](./access-tokens) turned on (`authentication.tokens.enabled`), the Express backend adds these routes for clients that aren't browsers. While it's off they answer `404 NOT_FOUND`.
+With [the token profile](./access-tokens) turned on (`authentication.tokens.enabled`), the Express, Fastify and Next.js backends add these routes for clients that aren't browsers. While it's off they answer `404 NOT_FOUND`.
 
 | Route | Body | Success | Typical errors |
 | --- | --- | --- | --- |

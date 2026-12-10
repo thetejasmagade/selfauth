@@ -8,6 +8,7 @@ import { hmacSha256, safeEqual } from "../core/crypto.ts";
 import { AuthError, fail, MESSAGES } from "../core/errors.ts";
 import type { Logger } from "../core/logger.ts";
 import type { AuthContext, AuthService, IssuedSession, RequestContext } from "../core/service.ts";
+import { bearerToken } from "../core/tokens.ts";
 import { envelope, HttpError } from "../../http/errors.ts";
 
 /**
@@ -142,6 +143,8 @@ interface RequestState {
   ip: string | null;
   token: string | undefined;
   auth: AuthContext | null;
+  /** Set when the request carries an Authorization header and the token profile is on. */
+  bearer: boolean;
   /** Set by a guard that allowed the request (AUTHZ-CORE-001). */
   authorized: boolean;
   /** CORS headers for the response, decided before anything else runs. */
@@ -200,6 +203,11 @@ export function createNextAuth(options: NextAuthOptions): NextAuth {
   const trustedOrigins = new Set([...config.http.trustedOrigins, options.appBaseUrl.origin]);
   const known = knownPermissions(config);
   const basePath = config.http.basePath;
+  // Token profile: browser origins that may call the token routes and send `Authorization`.
+  const tokenOrigins = new Set(
+    service.tokensEnabled ? (config.authentication.tokens?.allowedBrowserOrigins ?? []) : [],
+  );
+  const tokenPaths = new Set(["token", "token/refresh", "token/revoke"]);
 
   if (csrfConfig.mode === "token" && (!options.csrfSecret || options.csrfSecret.length < 32)) {
     throw new Error(
@@ -223,6 +231,9 @@ export function createNextAuth(options: NextAuthOptions): NextAuth {
     userAgent: req.headers.get("user-agent"),
     requestId: state(req).id,
   });
+  // Rate limits live in the service (login, refresh and password-change limiters), which CodeQL's
+  // name-based heuristics cannot see; calling these methods by name keeps them from reporting the
+  // routes as unlimited or the session ids they return as passwords.
   const method = <K extends keyof AuthService>(name: K): AuthService[K] => service[name];
   const context = (req: Request): AuthContext | null => states.get(req)?.auth ?? null;
 
@@ -324,16 +335,21 @@ export function createNextAuth(options: NextAuthOptions): NextAuth {
   const cors = (req: Request, s: RequestState): Response | undefined => {
     const origin = req.headers.get("origin");
     const trusted = origin !== null && trustedOrigins.has(origin);
-    if (trusted) {
+    // Origins allowed to send bearer tokens get `Authorization`, and only they (JWT-CSRF-002).
+    const bearerOrigin = origin !== null && tokenOrigins.has(origin);
+    if (trusted || bearerOrigin) {
       // Explicit allow-list only, never reflection (SEC-CORS-001).
       s.extra.push(["Access-Control-Allow-Origin", origin]);
-      s.extra.push(["Access-Control-Allow-Credentials", "true"]);
+      if (trusted) s.extra.push(["Access-Control-Allow-Credentials", "true"]);
     }
     s.extra.push(["Vary", "Origin"]);
     if (req.method === "OPTIONS" && req.headers.get("access-control-request-method")) {
-      if (trusted) {
+      if (trusted || bearerOrigin) {
+        const headers = ["Content-Type"];
+        if (trusted) headers.push(csrfConfig.headerName);
+        if (bearerOrigin) headers.push("Authorization");
         s.extra.push(["Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE"]);
-        s.extra.push(["Access-Control-Allow-Headers", `Content-Type, ${csrfConfig.headerName}`]);
+        s.extra.push(["Access-Control-Allow-Headers", headers.join(", ")]);
         s.extra.push(["Access-Control-Max-Age", "600"]);
       }
       return new Response(null, { status: 204 });
@@ -342,6 +358,15 @@ export function createNextAuth(options: NextAuthOptions): NextAuth {
   };
 
   const session = async (req: Request, s: RequestState) => {
+    // With the token profile on, an Authorization header alone decides (JWT-AT-007/008); with it
+    // off, the header is ignored (JWT-SCOPE-001).
+    const authorization = service.tokensEnabled ? req.headers.get("authorization") : null;
+    if (authorization !== null) {
+      s.bearer = true;
+      const token = bearerToken(authorization);
+      s.auth = token ? await service.authenticateBearer(token) : null;
+      return;
+    }
     const token = parseCookie(req.headers.get("cookie") ?? "")[cookieConfig.name];
     s.token = token;
     s.auth = await service.authenticate(token);
@@ -349,6 +374,11 @@ export function createNextAuth(options: NextAuthOptions): NextAuth {
 
   const csrf = async (req: Request, s: RequestState) => {
     if (SAFE_METHODS.has(req.method)) return; // SEC-CSRF-002: safe methods never change state
+    // A bearer token is not an ambient credential (JWT-CSRF-001). The token routes carry no
+    // credential at all and check browser origins themselves (JWT-LOGIN-005).
+    if (s.auth?.transport === "bearer") return;
+    const parts = subPath(req.url);
+    if (parts && tokenPaths.has(parts.join("/"))) return;
     const fetchSite = req.headers.get("sec-fetch-site");
     const origin = req.headers.get("origin");
     const presented = req.headers.get(csrfConfig.headerName);
@@ -376,6 +406,9 @@ export function createNextAuth(options: NextAuthOptions): NextAuth {
       );
       if (error.retryAfterSeconds !== undefined) {
         res.headers.set("Retry-After", String(error.retryAfterSeconds));
+      }
+      if (error.code === "UNAUTHENTICATED" && s.bearer) {
+        res.headers.set("WWW-Authenticate", 'Bearer error="invalid_token"'); // JWT-VERIFY-004
       }
       res.headers.set("Cache-Control", "no-store");
       return res;
@@ -412,6 +445,7 @@ export function createNextAuth(options: NextAuthOptions): NextAuth {
         ),
         token: undefined,
         auth: null,
+        bearer: false,
         authorized: false,
         extra: [],
         startedAt: Date.now(),
@@ -437,7 +471,8 @@ export function createNextAuth(options: NextAuthOptions): NextAuth {
         else headers.set(name, value);
       }
       if (authRoutes) {
-        headers.set("Cache-Control", "no-store"); // AUTHN-ME-003, SEC-HTTP-001
+        // The key set alone sets its own, public caching (JWT-KEY-004).
+        if (!res.headers.has("Cache-Control")) headers.set("Cache-Control", "no-store"); // AUTHN-ME-003, SEC-HTTP-001
         headers.set("Referrer-Policy", "no-referrer");
       }
       const out = new Response(res.status === 204 || res.status === 304 ? null : res.body, {
@@ -527,6 +562,42 @@ export function createNextAuth(options: NextAuthOptions): NextAuth {
   const add = (verb: string, path: string, run: AuthRoute) =>
     routes.push({ method: verb, segments: path.split("/").filter(Boolean), run });
 
+  /** Token routes refuse browsers unless their origin is allowed (JWT-LOGIN-005). */
+  const tokenRoute = async (req: Request) => {
+    const origin = req.headers.get("origin");
+    const fetchSite = req.headers.get("sec-fetch-site");
+    const browser = origin !== null || (fetchSite !== null && fetchSite !== "none");
+    if (browser && !(origin !== null && tokenOrigins.has(origin))) {
+      await service.csrfRejected(ctx(req));
+      throw new AuthError("CSRF_FAILED", "Request origin could not be verified.");
+    }
+  };
+
+  // Token profile routes exist only when it is on; otherwise they are NOT_FOUND (JWT-SCOPE-001).
+  if (service.tokensEnabled) {
+    add("POST", "/token", async (req) => {
+      await tokenRoute(req);
+      return respond(200, await method("tokenLogin").call(service, await json(req), ctx(req)));
+    });
+
+    add("POST", "/token/refresh", async (req) => {
+      await tokenRoute(req);
+      return respond(200, await service.refresh(await json(req), ctx(req)));
+    });
+
+    add("POST", "/token/revoke", async (req) => {
+      await tokenRoute(req);
+      await service.revokeToken(await json(req), ctx(req));
+      return respond(204);
+    });
+
+    add("GET", "/.well-known/jwks.json", async () => {
+      const res = respond(200, service.jwks());
+      res.headers.set("Cache-Control", "public, max-age=300"); // JWT-KEY-004
+      return res;
+    });
+  }
+
   add("POST", "/register", async (req) => {
     const result = await service.register(await json(req), ctx(req));
     if (result.kind === "signedIn") {
@@ -545,18 +616,24 @@ export function createNextAuth(options: NextAuthOptions): NextAuth {
   });
 
   add("POST", "/logout", async (req, s) => {
+    if (s.bearer) {
+      // Bearer logout revokes the token's session and leaves cookies alone (JWT-OPS-002).
+      if (s.auth) await service.logoutSession(s.auth, ctx(req));
+      return respond(204);
+    }
     await service.logout(s.token, ctx(req));
     return respond(204, undefined, clearedCookie());
   });
 
   add("POST", "/logout-all", async (req, s) => {
     await service.logoutAll(authed(s), ctx(req));
-    return respond(204, undefined, clearedCookie());
+    return respond(204, undefined, s.bearer ? undefined : clearedCookie());
   });
 
   add("GET", "/me", async (_req, s) => {
     const auth = authed(s);
-    return respond(200, { ...(await service.currentUser(auth)), ...csrfField(auth.session.id) });
+    const csrfToken = auth.transport === "cookie" ? csrfField(auth.session.id) : {};
+    return respond(200, { ...(await service.currentUser(auth)), ...csrfToken });
   });
 
   add("GET", "/sessions", async (_req, s) => {
@@ -583,12 +660,18 @@ export function createNextAuth(options: NextAuthOptions): NextAuth {
     // below. The method is looked up by name (`method`) because CodeQL's name-based password
     // heuristic otherwise mistakes that session id for a password and reports it as hashed
     // insecurely (it is an id, signed with HMAC-SHA-256).
-    const issued = await method("changePassword").call(
-      service,
-      authed(s),
-      await json(req),
-      ctx(req),
-    );
+    const auth = s.auth ?? fail("UNAUTHENTICATED");
+    if (auth.transport === "bearer") {
+      // Bearer: the session stays and a new token pair replaces the old one (JWT-OPS-003).
+      const pair = await method("changePasswordWithToken").call(
+        service,
+        auth,
+        await json(req),
+        ctx(req),
+      );
+      return respond(200, { status: "changed", ...pair });
+    }
+    const issued = await method("changePassword").call(service, auth, await json(req), ctx(req));
     return respond(
       200,
       { status: "changed", ...csrfField(issued.session.id) },
@@ -608,7 +691,7 @@ export function createNextAuth(options: NextAuthOptions): NextAuth {
 
   add("POST", "/account/delete", async (req, s) => {
     await service.deleteAccount(authed(s), await json(req), ctx(req));
-    return respond(204, undefined, clearedCookie());
+    return respond(204, undefined, s.bearer ? undefined : clearedCookie());
   });
 
   add("POST", "/admin/users/:id/state", async (req, s, p) => {

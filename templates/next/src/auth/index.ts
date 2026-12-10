@@ -14,6 +14,7 @@ import { PasswordHasher } from "./core/password.ts";
 import { MemoryRateLimitStore, RateLimiter, type RateLimitStore } from "./core/rate-limit.ts";
 import { AuthService } from "./core/service.ts";
 import type { AuthStore } from "./core/store.ts";
+import { AccessTokens, loadKeyRing, type TokenKeyRing } from "./core/tokens.ts";
 import { createNextAuth, type NextAuth } from "./next/index.ts";
 import { HotReloadPolicyRegistry } from "./next/policies.ts";
 
@@ -28,6 +29,12 @@ export interface CreateAuthOptions {
   rateLimitStore?: RateLimitStore;
   csrfSecret?: Buffer;
   csrfSecretPrevious?: Buffer;
+  /** Token profile: SELFAUTH_TOKEN_SIGNING_KEY, a private JWK (JWT-KEY-001). */
+  tokenSigningKey?: string | undefined;
+  /** Token profile: SELFAUTH_TOKEN_SIGNING_KEY_PREVIOUS, accepted for verification only. */
+  tokenSigningKeyPrevious?: string | undefined;
+  /** Token profile: ready keys instead of the two values above (tests and drivers). */
+  tokenKeys?: TokenKeyRing;
   /** The TCP peer address, when the platform exposes it (Next.js route handlers do not). */
   socketAddress?: (req: Request) => string | null;
 }
@@ -36,6 +43,8 @@ export interface Auth extends NextAuth {
   service: AuthService;
   policies: PolicyRegistry;
   hasher: PasswordHasher;
+  /** Set when the token profile is enabled. */
+  tokens: AccessTokens | undefined;
 }
 
 /** Stores this adapter implements; the configuration schema also allows others (e.g. MongoDB). */
@@ -66,6 +75,20 @@ export function createAuth(options: CreateAuthOptions): Auth {
   const clock = options.clock ?? systemClock;
   const hasher = new PasswordHasher(config.authentication.password.hashing);
   const limiter = new RateLimiter(options.rateLimitStore ?? new MemoryRateLimitStore(), clock);
+  // The token profile refuses to start without a usable signing key (JWT-KEY-002).
+  const tokenConfig = config.authentication.tokens;
+  const tokens = tokenConfig?.enabled
+    ? new AccessTokens(
+        options.tokenKeys ??
+          loadKeyRing(
+            tokenConfig.algorithm,
+            options.tokenSigningKey,
+            options.tokenSigningKeyPrevious,
+          ),
+        tokenConfig,
+        clock,
+      )
+    : undefined;
   const service = new AuthService({
     config,
     store: options.store,
@@ -74,6 +97,7 @@ export function createAuth(options: CreateAuthOptions): Auth {
     hasher,
     limiter,
     appBaseUrl: options.appBaseUrl,
+    tokens,
   });
   // Registering a type again replaces its policy (see HotReloadPolicyRegistry).
   const policies = new HotReloadPolicyRegistry();
@@ -88,7 +112,7 @@ export function createAuth(options: CreateAuthOptions): Auth {
     logger: options.logger,
     socketAddress: options.socketAddress,
   });
-  return { ...next, service, policies, hasher };
+  return { ...next, service, policies, hasher, tokens };
 }
 
 /**

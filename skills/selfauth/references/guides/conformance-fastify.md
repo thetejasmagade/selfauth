@@ -15,12 +15,12 @@ sign-off with evidence (`conformance/adapters/fastify.json`).
 
 | Level | Needs | Cases |
 | --- | --- | --- |
-| Core compliant | all core cases pass; every automated check for core requirements (adapter, schema, migration tests) is signed off | 71 |
-| Authorization compliant | core, plus the authorization cases and the authorization checks | 18 |
+| Core compliant | all core cases pass; every automated check for core requirements (adapter, schema, migration tests) is signed off | 97 |
+| Authorization compliant | core, plus the authorization cases and the authorization checks | 21 |
 | Production-profile compliant | all cases, plus every review, documentation and static-analysis item signed off | 1 |
 
-The suite has 90 cases in total for this adapter.
-Optional capability `tokens`: not claimed, so its 29 cases do not apply.
+The suite has 119 cases in total for this adapter.
+Optional capability `tokens`: claimed, its 29 cases are included above.
 
 ## Result
 
@@ -149,6 +149,12 @@ Requirements proven by something other than a conformance case, and how.
 | CONF-FILE-003 | schema-test | Out-of-range TTLs, lengths and timeouts are rejected, not clamped. | `packages/spec/test/config.test.ts` |
 | CONF-FILE-004 | adapter-test | createAuth() rejects a configuration naming a database this adapter does not implement (MongoDB). | `apps/playground-fastify/test/auth.test.ts` |
 | CONF-FILE-005 | schema-test | The schema rejects an unsupported major specVersion. | `packages/spec/test/config.test.ts` |
+| JWT-SCOPE-003 | code-review | The only token routes are /token, /token/refresh, /token/revoke and the JWKS; tokenLogin takes an email and password only. There is no client registration, consent, scope or ID-token code. | `apps/playground-fastify/src/auth/fastify/index.ts`, `apps/playground-fastify/src/auth/core/service.ts` |
+| JWT-VERIFY-005 | code-review | authenticateBearer() keeps only sub and sid from the token and builds the context in sessionContext(), which reads roles and permissions from the store; the roles and permissions claims are only written, in issueTokenPair(). | `apps/playground-fastify/src/auth/core/service.ts` |
+| JWT-EXT-001 | documentation | The guide verifies against the JWKS in TypeScript (jose), Go (go-jose v4) and Python (PyJWT), pinning ES256 and checking typ, iss, aud and exp. | `website/reference/access-tokens.md` |
+| JWT-EXT-002 | documentation | "What another service can't know" states that a revoked session's access token stays valid for other services until it expires, that role claims can be as old, and to call GET /auth/me instead. | `website/reference/access-tokens.md` |
+| JWT-KEY-001 | adapter-test | The keys come from SELFAUTH_TOKEN_SIGNING_KEY(_PREVIOUS) through loadEnv (env.ts is shared with Express, which tests it); the configuration schema rejects a key field. | `apps/playground/test/tokens.test.ts`, `apps/playground-fastify/src/config/env.ts` |
+| JWT-KEY-002 | adapter-test | This app's createAuth() refuses a missing or other-algorithm key (its tokens.test.ts); loadSigningKey() in the shared core, identical to Express's (shared-files.test.ts), refuses a malformed, public-only, P-384-for-ES256 and 1024-bit RSA key (the Express tokens.test.ts). | `apps/playground-fastify/test/tokens.test.ts`, `apps/playground/test/tokens.test.ts`, `apps/playground-fastify/src/auth/core/tokens.ts` |
 
 ## Reproduce
 

@@ -47,6 +47,8 @@ async function create(): Promise<SelfAuth> {
     ...(rateLimitStore ? { rateLimitStore } : {}),
     ...(env.csrfSecret ? { csrfSecret: env.csrfSecret } : {}),
     ...(env.csrfSecretPrevious ? { csrfSecretPrevious: env.csrfSecretPrevious } : {}),
+    tokenSigningKey: env.tokenSigningKey,
+    tokenSigningKeyPrevious: env.tokenSigningKeyPrevious,
   });
   return { auth, db };
 }

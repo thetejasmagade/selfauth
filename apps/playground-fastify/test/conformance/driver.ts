@@ -9,7 +9,8 @@ import { PasswordHasher } from "../../src/auth/core/password.ts";
 import type { AccountState } from "../../src/auth/core/store.ts";
 import { normalizeEmail } from "../../src/auth/core/email.ts";
 import type { Auth } from "../../src/auth/index.ts";
-import { buildTestApp, type StoreKind } from "../helpers.ts";
+import { loadSigningKey } from "../../src/auth/core/tokens.ts";
+import { buildTestApp, testSigningJwk, type StoreKind } from "../helpers.ts";
 import { request } from "../http.ts";
 
 /** Hashing fixtures once per password keeps the suite fast. */
@@ -173,6 +174,20 @@ const createPlaygroundDriver = async (
       return logs.lines;
     },
     lastListQueryFiltered: () => lastListFiltered,
+    async tokenKeys() {
+      const ring = t.tokenKeys;
+      if (!ring) throw new Error("the token profile is not enabled");
+      return {
+        current: ring.current.privateKey.export({ format: "jwk" }),
+        ...(ring.previous ? { previous: ring.previous.privateKey.export({ format: "jwk" }) } : {}),
+      };
+    },
+    async rotateSigningKey() {
+      const ring = t.tokenKeys;
+      if (!ring) throw new Error("the token profile is not enabled");
+      const algorithm = ring.current.algorithm;
+      ring.replace(loadSigningKey(testSigningJwk(algorithm), algorithm), ring.current);
+    },
   };
   return driver;
 };
