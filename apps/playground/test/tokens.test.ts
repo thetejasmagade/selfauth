@@ -1,4 +1,5 @@
 import { generateKeyPairSync, randomInt } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { parseConfig } from "@selfauth/spec";
 import { describe, expect, it } from "vitest";
 import { createAuth, ManualClock, MemoryAuthStore, MemoryMailer } from "../src/auth/index.ts";
@@ -80,10 +81,9 @@ describe("signing keys (JWT-KEY-002)", () => {
   it("refuses keys weaker than the minimum", () => {
     const p384 = generateKeyPairSync("ec", { namedCurve: "P-384" }).privateKey;
     expect(() => loadSigningKey(json(p384.export({ format: "jwk" })), "ES256")).toThrow(/P-256/);
-    const rsa1024 = generateKeyPairSync("rsa", { modulusLength: 1024 }).privateKey;
-    expect(() => loadSigningKey(json(rsa1024.export({ format: "jwk" })), "RS256")).toThrow(
-      /2048 bits/,
-    );
+    // A fixed, deliberately weak test key: only here to prove it is refused.
+    const rsa1024 = readFileSync(new URL("./fixtures/rsa-1024.jwk.json", import.meta.url), "utf8");
+    expect(() => loadSigningKey(rsa1024, "RS256")).toThrow(/2048 bits/);
   });
 
   it("refuses a previous key that does not fit either", () => {

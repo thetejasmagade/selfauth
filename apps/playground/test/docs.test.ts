@@ -17,14 +17,18 @@ describe("docs/api/http.md", () => {
   it("lists exactly the routes the auth router registers", async () => {
     const { auth, config } = await buildTestApp();
     const stack = (auth.router as unknown as { stack: Layer[] }).stack;
-    const registered = stack
-      .filter((l) => l.route)
-      .flatMap((l) =>
-        Object.keys(l.route!.methods).map(
-          (m) => `${m.toUpperCase()} ${config.http.basePath}${l.route!.path}`,
-        ),
-      )
-      .sort();
+    // A route may stack several handlers (bearer and cookie password change); count it once.
+    const registered = [
+      ...new Set(
+        stack
+          .filter((l) => l.route)
+          .flatMap((l) =>
+            Object.keys(l.route!.methods).map(
+              (m) => `${m.toUpperCase()} ${config.http.basePath}${l.route!.path}`,
+            ),
+          ),
+      ),
+    ].sort();
     const documented = [
       ...doc("http.md").matchAll(/^\| `((?:GET|POST|PUT|PATCH|DELETE) \/[^`]+)` \|/gm),
     ]
