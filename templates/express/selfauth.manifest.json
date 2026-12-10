@@ -122,7 +122,7 @@
     {
       "path": "src/auth/express/index.ts",
       "template": "express:apps/playground/src/auth/express/index.ts",
-      "sha256": "4cfa02604475d27f05811b044233117bc74efd1f4607fd3dbf27ef1b8ff42fa6"
+      "sha256": "23f3a3ee5f5c8f00695da978f1ff011b92599097d5549da2f653d6d0c35dd01c"
     },
     {
       "path": "src/auth/stores/memory.ts",
