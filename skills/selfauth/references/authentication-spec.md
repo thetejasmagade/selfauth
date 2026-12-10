@@ -20,7 +20,7 @@ HTTP binding that the MVP adapters follow.
 | --- | --- |
 | **User** | An account record identified by a user ID. |
 | **Credential** | Secret material proving identity (MVP: a password hash). Stored separately from the user. |
-| **Session** | Server-side record of an authenticated browser session, referenced by an opaque session token. |
+| **Session** | Server-side record of an authenticated browser session, referenced by an opaque session token. Adapters that implement the optional token profile (`packages/spec/specs/TOKEN_PROFILE.md` in the SelfAuth repository) also keep token sessions, which are referenced by access and refresh tokens instead of a cookie. |
 | **Session token** | High-entropy random value held by the client (cookie). Only its hash is stored. |
 | **One-time token** | High-entropy random value for password reset or email verification. Only its hash is stored. |
 | **Normalized email** | The email form used for uniqueness and lookup (§2.2). |
@@ -243,7 +243,9 @@ This is a deliberate privacy trade-off (§3.1).
 
 - **[AUTHN-SESS-001]** (MUST) Session tokens MUST be generated per
   [SEC-TOKEN-001] (CSPRNG, ≥ 256 bits) and delivered only in a cookie meeting
-  [SEC-COOKIE-001].
+  [SEC-COOKIE-001]. Token sessions of the optional token profile give out no
+  session token; clients reach them with access and refresh tokens instead
+  (TOKEN_PROFILE, JWT-REFRESH-001).
 - **[AUTHN-SESS-002]** (MUST) Only a SHA-256 (or stronger) hash of the session
   token MUST be stored; lookup is by hash.
 - **[AUTHN-SESS-003]** (MUST) Each session MUST have an **idle expiry** and an

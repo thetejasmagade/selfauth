@@ -25,6 +25,7 @@
       "default": "./dist/index.js"
     },
     "./cases/*": "./cases/*",
+    "./adapters/*": "./adapters/*",
     "./verification.json": "./verification.json",
     "./package.json": "./package.json"
   },
@@ -34,6 +35,7 @@
   "files": [
     "dist",
     "cases",
+    "adapters",
     "verification.json"
   ],
   "scripts": {

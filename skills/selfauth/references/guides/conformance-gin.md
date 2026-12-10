@@ -19,7 +19,8 @@ sign-off with evidence (`conformance/adapters/gin.json`).
 | Authorization compliant | core, plus the authorization cases and the authorization checks | 18 |
 | Production-profile compliant | all cases, plus every review, documentation and static-analysis item signed off | 1 |
 
-The suite has 90 cases in total.
+The suite has 90 cases in total for this adapter.
+Optional capability `tokens`: not claimed, so its 29 cases do not apply.
 
 ## Result
 
@@ -82,6 +83,7 @@ Not supported yet: see [Known limitations](#known-limitations).
 | Errors and enumeration safety | 6 | 5 | 1 | 10 |
 | Migration safety | 4 | 2 | 2 | 3 |
 | Configuration | 5 | 0 | 5 | 0 |
+| Token profile (optional) | 44 | 39 | 5 | 29 |
 
 Every mandatory requirement is covered by a case or by another check; the build fails otherwise.
 

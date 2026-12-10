@@ -1,3 +1,4 @@
+import type { JsonWebKey } from "node:crypto";
 import type { SelfAuthConfig } from "@selfauth/spec";
 import type { ConformanceCase } from "../schema.js";
 
@@ -52,6 +53,10 @@ export interface Driver {
   /** Whether the last list query filtered by owner in the query itself (AUTHZ-RES-006). */
   lastListQueryFiltered(): boolean | undefined;
   close?(): Promise<void>;
+  /** Token profile: the issuer's private signing keys as JWKs, for `forgeToken`. */
+  tokenKeys?(): Promise<{ current: JsonWebKey; previous?: JsonWebKey }>;
+  /** Token profile: make the current key the previous one and install a new current key. */
+  rotateSigningKey?(): Promise<void>;
 }
 
 export interface DriverOptions {

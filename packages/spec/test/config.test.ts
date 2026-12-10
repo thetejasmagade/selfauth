@@ -224,10 +224,54 @@ describe("defaults are configurable within bounds", () => {
   });
 });
 
+describe("token profile configuration", () => {
+  const enabled = { enabled: true, issuer: "https://auth.example.com", audience: "api" };
+
+  it("leaves the token block out unless it is configured (JWT-SCOPE-001)", () => {
+    const config = parseConfig(minimal);
+    expect(config.authentication.tokens).toBeUndefined();
+    expect(config.authentication.rateLimit.tokenRefresh).toBeUndefined();
+  });
+
+  it("applies the documented defaults when the block is present", () => {
+    expect(parseConfig(withAuth({ tokens: enabled })).authentication.tokens).toEqual({
+      ...enabled,
+      algorithm: "ES256",
+      accessTokenTtlSeconds: 300,
+      clockSkewSeconds: 30,
+      claims: { email: false, roles: false },
+      allowedBrowserOrigins: [],
+    });
+    expect(
+      parseConfig(withAuth({ rateLimit: { tokenRefresh: {} } })).authentication.rateLimit
+        .tokenRefresh,
+    ).toEqual({ perAddress: { limit: 60, windowSeconds: 60 } });
+  });
+
+  it.each([
+    ["issuer missing when enabled", { enabled: true, audience: "api" }],
+    ["audience missing when enabled", { enabled: true, issuer: "https://auth.example.com" }],
+    ["relative issuer", { ...enabled, issuer: "/auth" }],
+    ["access token TTL below 60 s (JWT-AT-004)", { ...enabled, accessTokenTtlSeconds: 59 }],
+    ["access token TTL above 900 s (JWT-AT-004)", { ...enabled, accessTokenTtlSeconds: 901 }],
+    ["clock skew above 120 s", { ...enabled, clockSkewSeconds: 121 }],
+    ["unsupported algorithm (JWT-AT-001)", { ...enabled, algorithm: "HS256" }],
+    ["browser origin with a path", { ...enabled, allowedBrowserOrigins: ["https://a.example/x"] }],
+    ["unknown key", { ...enabled, refreshTokenTtl: 10 }],
+  ])("rejects %s", (_name, tokens) => {
+    expect(issues(withAuth({ tokens }))).not.toEqual([]);
+  });
+
+  it("accepts a disabled block without issuer or audience", () => {
+    expect(issues(withAuth({ tokens: { enabled: false } }))).toEqual([]);
+  });
+});
+
 describe("CONFIGURATION_SPEC.md", () => {
   it("documents the same defaults the schema applies", async () => {
     const md = await readSpecFile("CONFIGURATION_SPEC.md");
-    const resolved = parseConfig(minimal) as unknown as Record<string, unknown>;
+    // The token block is optional, so resolve it explicitly to check its documented defaults.
+    const resolved = parseConfig(withAuth({ tokens: {} })) as unknown as Record<string, unknown>;
     const rows = [...md.matchAll(/^\| `([a-zA-Z.]+)` \| (?:[^|\\]|\\.)+ \| `([^`]+)`/gm)];
     expect(rows.length).toBeGreaterThanOrEqual(30);
     const mismatches: string[] = [];

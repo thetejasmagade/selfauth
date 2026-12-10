@@ -35,10 +35,31 @@ export const OPERATIONS = [
   "inspectEvents",
   "inspectLogs",
   "rawRequest",
+  // Token profile (TOKEN_PROFILE.md); cases that use these require the `tokens` capability.
+  "tokenLogin",
+  "refresh",
+  "revokeToken",
+  "getJwks",
+  "forgeToken",
+  "rotateSigningKey",
 ] as const;
 export type Operation = (typeof OPERATIONS)[number];
 
 export const LEVELS = ["core", "authorization", "production"] as const;
+
+/**
+ * Optional capabilities (specs/CONFORMANCE.md, "Optional capabilities"). A case or verification
+ * entry that `requires` one applies only to adapters whose record claims it.
+ */
+export const CAPABILITIES = ["tokens"] as const;
+export type Capability = (typeof CAPABILITIES)[number];
+const requiresSchema = z.array(z.enum(CAPABILITIES)).min(1).optional();
+
+/** Whether something that `requires` capabilities applies to an adapter that has `capabilities`. */
+export const appliesTo = (
+  item: { requires?: readonly Capability[] | undefined },
+  capabilities: readonly Capability[],
+): boolean => (item.requires ?? []).every((c) => capabilities.includes(c));
 
 export const ACCOUNT_STATES = ["pending", "active", "suspended", "disabled", "deleted"] as const;
 
@@ -75,6 +96,8 @@ export interface Step {
   input?: Record<string, unknown> | undefined;
   expect?: Expectation | undefined;
   save?: string | undefined;
+  /** Token profile: send the step as a native client with `Authorization: Bearer <value>`. */
+  bearer?: string | undefined;
 }
 
 export const stepSchema: z.ZodType<Step> = z.lazy(() =>
@@ -88,6 +111,7 @@ export const stepSchema: z.ZodType<Step> = z.lazy(() =>
       .string()
       .regex(/^[A-Za-z][A-Za-z0-9_]*$/)
       .optional(),
+    bearer: z.string().min(1).optional(),
   }),
 );
 
@@ -113,6 +137,8 @@ export const caseSchema = z.strictObject({
   category: z.string().min(1),
   level: z.enum(LEVELS),
   requirements: z.array(requirementId).min(1),
+  /** Optional capabilities the adapter must claim for this case to apply. */
+  requires: requiresSchema,
   /** Runtime environment the driver must simulate (default: development). */
   environment: z.enum(["development", "production"]).optional(),
   /** Partial SelfAuth configuration merged over the driver's base configuration. */
@@ -140,6 +166,8 @@ export const verificationEntrySchema = z.strictObject({
   requirement: requirementId,
   methods: z.array(z.enum(VERIFICATION_METHODS)).min(1),
   how: z.string().min(10),
+  /** Optional capabilities the adapter must claim for this item to apply. */
+  requires: requiresSchema,
 });
 export type VerificationEntry = z.infer<typeof verificationEntrySchema>;
 

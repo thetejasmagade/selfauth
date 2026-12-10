@@ -1,0 +1,208 @@
+# Plan: JWT access-token profile
+
+Companion to [TOKEN_PROFILE.md](../../packages/spec/specs/TOKEN_PROFILE.md) (the specification) and
+[ADR 0030](../../docs/adr/0030-jwt-access-token-profile.md).
+Seven pull requests, each green on its own, in the order below. Nothing reaches users until PR 6
+ships the CLI option, and the profile stays off by default after that.
+
+## What gets built
+
+- `POST /auth/token`, `/auth/token/refresh`, `/auth/token/revoke` and
+  `GET /auth/.well-known/jwks.json` on every backend: Express, Fastify and Next.js (one shared
+  TypeScript core), Gin (Go) and Flask (Python).
+- `Authorization: Bearer` accepted wherever a session is required, including the project's own
+  routes guarded by `requireAuth` / `requirePermission` (and their Go and Python equivalents).
+- A `kind` column on sessions and a new `auth_refresh_tokens` table, on every database.
+- `selfauth init --tokens`, a wizard question, `selfauth keys generate`, and `doctor` / `validate`
+  checks for the signing key.
+- Docs: a "Use tokens from a mobile app or another service" chapter in each backend guide,
+  verification examples for other services, reference pages, FAQ, skill.
+
+## Decisions to confirm before PR 1
+
+These are the choices the spec makes. Each is easy to change now and expensive later.
+
+| # | Question | Proposed answer | Why |
+| --- | --- | --- | --- |
+| 1 | Default algorithm | `ES256` (also `EdDSA`, `RS256`) | Supported by every gateway and library people will verify with. EdDSA support is still patchy (some API gateways lack it). |
+| 2 | Signature-only verification in the issuing app? | No: always load the session (`sid`) | Keeps AUTHN-SESS-006. The cost is the one lookup per request that cookies already pay. |
+| 3 | Access token lifetime | 5 minutes default, 15 maximum | Bounds how long a revoked token works at other services. |
+| 4 | Refresh-token rotation grace period | None: strictly single-use | Simplest correct rule. Mobile clients must save the new token before using it; the docs show how. A grace window can be added later without breaking clients. |
+| 5 | Roles in the token | Off by default, opt-in | Claims go stale and leak; the issuer never uses them anyway. |
+| 6 | Browser use of the token endpoint | Refused unless the origin is allowed | Keeps refresh tokens out of `localStorage` by default (ADR 0008's main worry). |
+| 7 | Libraries | `jose` (TS), `go-jose/v4` (Go), `PyJWT[crypto]` (Python) | Maintained, support JWK, no `alg` from the header when the key is pinned. Adds one dependency per generated project, only when the profile is on. |
+| 8 | Key format | A private JWK in one environment variable | One line fits `.env` and every platform's secret store; PEM needs multi-line handling. |
+
+## PR 0 — this proposal
+
+- `docs/adr/0030-jwt-access-token-profile.md` (status **Proposed**), `proposals/jwt-access-tokens/`.
+- Done: the recommended decisions were accepted and the ADR is Accepted.
+- Done when: the decisions above are confirmed or changed, and the ADR is marked Accepted.
+
+## PR 1 — specification and conformance harness (no adapter changes)
+
+Spec:
+- Move `SPEC.md` to `packages/spec/specs/TOKEN_PROFILE.md`, add it to `SPEC_FILES`
+  (`packages/spec/src/files.ts`). `specVersion` stays `0.1`: the specification is still a draft,
+  the profile is optional and additive, and a bump would change every adapter record and every
+  generated configuration for nothing they use.
+- Amend the existing documents:
+  - AUTHENTICATION_SPEC: the session terms cover both kinds; AUTHN-SESS-001 ("delivered only in a
+    cookie") applies to cookie sessions, with token sessions pointing to JWT-REFRESH-*.
+  - DATA_MODEL: `Session.kind`, `token_reuse`, `RefreshToken`.
+  - SECURITY_REQUIREMENTS: `auth.token.reuse_detected` in SEC-AUDIT-001; the threat-model rows.
+  - CONFIGURATION_SPEC: the `authentication.tokens.*` keys, `rateLimit.tokenRefresh`, the two
+    environment variables.
+  - OPTIONAL_CAPABILITIES: the "API access tokens" section points to TOKEN_PROFILE and keeps
+    personal access tokens as a separate, later capability.
+- `selfAuthConfigSchema` (`packages/spec/src/config.ts`): the new keys and their bounds, including
+  "issuer and audience required when enabled". Schema tests for each bound. The `tokens` block
+  and `rateLimit.tokenRefresh` are optional, so configurations without them resolve exactly as
+  before and the Go and Python parsers need no change until they implement the profile.
+
+Conformance:
+- `conformance/cases/tokens.json`: 29 cases (`CT-JWT-001`…`029`), all `"requires": ["tokens"]`.
+- `conformance/src/schema.ts`: `requires` on cases and verification entries; the new operations
+  `tokenLogin`, `refresh`, `revokeToken`, `getJwks`, `forgeToken`, `rotateSigningKey`; a
+  step-level `bearer` field. Their views are documented in CONFORMANCE.md.
+- `conformance/src/compliance.ts`, `render.ts`: `runSuite`, `evaluateLevels`, `checkSignoffs` and
+  the generated documents leave out cases and items for capabilities the adapter doesn't claim.
+- `conformance/src/runner/`: `runCase` refuses a case with `requires` for now. The HTTP mapping of
+  the new operations, the `jwt` view, `forgeToken` and the driver's key ring (`tokenKeys()`,
+  `rotateSigningKey()`) move to PR 2, where the first adapter can run them.
+- `conformance/adapters/*.json`: a `capabilities` list (empty for now); `docs/conformance*.md`
+  regenerated with a "Token profile (optional)" coverage row and a "not claimed" line.
+- `conformance/verification.json`: the non-case entries (JWT-SCOPE-003, JWT-VERIFY-005,
+  JWT-EXT-001/002, JWT-KEY-001/002).
+
+Done when: CI is green, the coverage rule counts every new MUST as covered, and no adapter claims
+the capability yet.
+
+## PR 2 — TypeScript core and Express
+
+Core (`apps/playground/src/auth/core/`), shared later by Fastify and Next.js:
+- `tokens.ts`: key loading and validation (JWT-KEY-002), thumbprint `kid`, JWKS, `issueAccessToken`,
+  `verifyAccessToken` (strict order, JWT-VERIFY-001/002), using `jose`.
+- `service.ts`: `tokenLogin`, `refresh`, `revoke`; token-aware `changePassword`, `logout`,
+  `listSessions`; `authenticateBearer` that loads the session (JWT-VERIFY-003). Login rate-limit
+  counters shared with cookie login.
+- `store.ts`: `createSession({kind})`, `createRefreshToken`, `consumeRefreshToken` (atomic
+  "mark used where unused, return session"), `findRefreshToken`, cookie lookup restricted to
+  `kind = cookie`.
+
+Stores:
+- Memory store; Prisma store (`stores/prisma.ts`) with a conditional `updateMany` for the atomic
+  consume; Mongoose store (`.dialect/mongodb/.../mongoose.ts`) with `findOneAndUpdate` on
+  `usedAt: null`.
+- Migration `prisma/migrations/<timestamp>_selfauth_tokens/` (PostgreSQL), plus the derived MySQL and
+  SQLite versions (`scripts/sync-dialects.mjs`). The migration adds a column with a default and a
+  new table, so `selfauth db plan` reports it as safe.
+
+Express binding (`src/auth/express/index.ts`):
+- The four routes; bearer authentication ahead of cookie authentication with no fallback
+  (JWT-AT-008); CSRF skipped only for bearer-authenticated requests; `Authorization` added to CORS
+  allowed headers only for `allowedBrowserOrigins`; `no-store` and `WWW-Authenticate`.
+- `requireAuth` / `requirePermission` accept bearer tokens.
+
+Tests: the token conformance cases on memory, PostgreSQL, SQLite, MySQL and MongoDB; unit tests for
+key validation (missing, malformed, public-only, wrong curve, RSA 1024, algorithm mismatch); a
+property test that random edits to a valid token never verify.
+
+Done when: Express claims `tokens` in `conformance/adapters/express.json` on every store.
+
+## PR 3 — Fastify and Next.js
+
+Both reuse the core from PR 2; the work is the binding.
+- `apps/playground-fastify`: routes, the bearer hook, CORS and CSRF changes, the same migration.
+- `apps/playground-next`: route handlers under `app/auth/[[...path]]`, `withAuth` accepting bearer
+  tokens, the same migration.
+- The Next.js frontend (`apps/playground-next-web`) does not change: its proxy forwards
+  `Authorization` untouched, and a test proves the frontend never calls `/auth/token`.
+
+Done when: both adapters claim `tokens` on every store.
+
+## PR 4 — Go (Gin)
+
+- `internal/auth/tokens.go` with `github.com/go-jose/go-jose/v4`: the same key rules, verification
+  order and JWKS as the TypeScript core.
+- `internal/auth/service.go`: the same operations.
+- Stores: memory, `sqlstore` (PostgreSQL, MySQL, SQLite: `UPDATE … WHERE used_at IS NULL` and check
+  rows affected), `mongostore`.
+- `db/migrations/<timestamp>_selfauth_tokens/` (the same SQL as PR 2, kept in sync by the existing
+  migration contract test).
+- `internal/ginauth`: routes, bearer middleware, CORS and CSRF changes.
+
+Done when: Gin claims `tokens` on every store, and a cross-language test verifies a Go-issued token
+with the TypeScript verifier and the other way round.
+
+## PR 5 — Python (Flask)
+
+- `app/auth/tokens.py` with `PyJWT[crypto]`: the same rules. PyJWT's `algorithms=` is always set
+  from the key, never from the header.
+- `app/auth/service.py`, `app/store/{memory,sqlstore,mongostore}.py`, `db/migrations/`,
+  `app/flask_auth.py`.
+- Cross-language verification test as in PR 4.
+
+Done when: Flask claims `tokens` on every store.
+
+## PR 6 — CLI and generated projects
+
+- `selfauth init --tokens` and a wizard question ("Will mobile apps or other services call this
+  API?", default no). With it: `authentication.tokens` in `selfauth.config.json`, the two variables
+  in `.env.example` (placeholders only, SEC-SECRET-002), the JOSE dependency, the token routes.
+- `selfauth keys generate [--algorithm ES256|EdDSA|RS256]`: prints a private JWK line for `.env`
+  and the matching public JWK, using the platform CSPRNG. Nothing is written to disk.
+- `selfauth doctor` / `validate`: profile on with no key, a key that doesn't match the algorithm,
+  `http://` issuer in production, a previous key equal to the current one.
+- Existing projects: `selfauth upgrade` brings in the token migration and code when the project
+  turns the profile on; `selfauth add` supports `--tokens`.
+- `pnpm templates:sync`; generated-project tests include a token round trip; the smoke scripts
+  (`scripts/smoke-*.sh`) run token login, a bearer request, refresh, reuse detection and revoke
+  for each backend; the CI matrix gains one `tokens` row per backend.
+
+Done when: a generated project on each backend passes its own tests with the profile on and off.
+
+## PR 7 — documentation, skill, release
+
+- Website: a chapter in each backend guide ("Use tokens from a mobile app or another service"):
+  turning it on, generating a key, the login, bearer and refresh flow with `curl`, storing refresh
+  tokens on iOS and Android (Keychain, Keystore), rotating keys.
+- A "Verify SelfAuth tokens in another service" page with TypeScript, Go and Python examples
+  (JWT-EXT-001), and the revocation-delay explanation (JWT-EXT-002).
+- Reference: configuration, environment variables, the four routes, CLI `keys generate`, errors.
+- FAQ: rewrite "Can I use JWTs instead of session cookies?" (browser: no; other clients: yes, with
+  the profile).
+- `skills/selfauth`: references synced, and a decision rule for agents: cookies for the generated
+  frontends, tokens only for native clients and other services.
+- `docs/security-review.md`: new checklist items for the token profile; ADR 0030 → Accepted;
+  ROADMAP; a changeset (minor bump).
+
+## Testing strategy
+
+| Layer | What |
+| --- | --- |
+| Conformance | ~35 `CT-JWT-*` cases, run on 5 backends × 5 stores |
+| Negative crypto | Forged tokens: `none`, `HS256` with the public key, foreign key, `kid` swap, `jwk`/`jku` headers, `crit`, truncated signature, 9 KiB token |
+| Concurrency | Parallel refresh with one token: exactly one success, on every store |
+| Cross-language | Tokens issued by each core verify with the other two cores' verifiers, and with a stock `jose` verifier using only the JWKS |
+| Key handling | Startup refusals (JWT-KEY-002) per language; rotation with previous key |
+| Leak checks | `inspectLogs` / `inspectEvents` contain no token or key material |
+| Generated projects | Token round trip in each backend's generated tests and smoke script |
+
+## Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| A library default undoes a rule (e.g. accepts `alg` from the header) | Pin algorithms explicitly; the forged-token cases run on every adapter |
+| Atomic refresh is hard on a store | Conditional update with a rows-affected check; the concurrency case runs on every store, including MongoDB |
+| People use the profile for their SPA and keep tokens in `localStorage` | Browser origins refused by default; docs and skill say cookies for browsers |
+| People expect OAuth or OpenID Connect | ADR, spec and docs say plainly that it isn't, and point to alternatives |
+| Mobile clients lose a rotated refresh token on a network error | Docs show save-then-use; a grace window stays a possible later change (decision 4) |
+| Clock drift between servers | Configurable skew, 30 s default, 120 s maximum |
+| Extra dependency per generated project | Added only when the profile is on; Dependabot and the audit job cover it |
+
+## Size
+
+Roughly: PR 1 medium, PR 2 large (the core and five stores), PR 3 small, PR 4 large, PR 5 large,
+PR 6 medium, PR 7 medium. PRs 4 and 5 can run in parallel once PR 2 is merged, because PR 2 fixes
+the behaviour that the conformance cases pin down.

@@ -56,6 +56,15 @@ and hashing cost, a ceiling on token lifetimes) that configuration cannot cross.
 | `authentication.sessions.cookie.name` | string | `"__Host-session"` | `__Host-` prefix requires `secure: true` |
 | `authentication.sessions.cookie.sameSite` | `"lax" \| "strict" \| "none"` | `"lax"` | `none` requires `csrf.mode = "token"` |
 | `authentication.sessions.cookie.secure` | boolean | `true` | `false` only for localhost development |
+| `authentication.tokens.enabled` | boolean | `false` | token profile (TOKEN_PROFILE); off answers `NOT_FOUND` on token routes |
+| `authentication.tokens.algorithm` | `"ES256" \| "EdDSA" \| "RS256"` | `"ES256"` | must match `SELFAUTH_TOKEN_SIGNING_KEY` (JWT-KEY-002) |
+| `authentication.tokens.issuer` | string (absolute URL) | — (required when enabled) | the `iss` claim |
+| `authentication.tokens.audience` | string | — (required when enabled) | the `aud` claim |
+| `authentication.tokens.accessTokenTtlSeconds` | int | `300` | 60 – 900 |
+| `authentication.tokens.clockSkewSeconds` | int | `30` | 0 – 120 |
+| `authentication.tokens.claims.email` | boolean | `false` | adds `email` to access tokens (JWT-AT-005) |
+| `authentication.tokens.claims.roles` | boolean | `false` | adds `roles` and `permissions` snapshots (JWT-AT-006) |
+| `authentication.tokens.allowedBrowserOrigins` | string[] (origins) | `[]` | browser origins allowed to use token login and bearer CORS (JWT-LOGIN-005, JWT-CSRF-002) |
 | `authentication.rateLimit.<op>.perAccount` | `{limit, windowSeconds}` | see below | limit ≥ 1; window 1 – 86400 |
 | `authentication.rateLimit.<op>.perAddress` | `{limit, windowSeconds}` | see below | |
 | `authorization.strategy` | `"rbac"` | `"rbac"` | |
@@ -79,6 +88,11 @@ Rate-limit operations (`<op>`) and defaults (limit per window, window 900 s):
 | `register` | 3 | 20 |
 | `passwordResetRequest` | 3 | 20 |
 | `verificationResend` | 3 | 20 |
+| `tokenRefresh` | — | 60 per 60 s |
+
+The `authentication.tokens` block and `rateLimit.tokenRefresh` are optional. Leaving the block out
+is the same as `enabled: false`, so configurations of adapters without the token profile don't
+change; the defaults above apply once the block is present.
 
 ## Environment variables
 
@@ -89,6 +103,8 @@ Names are the defaults used by generated code; applications may rename them.
 | `SELFAUTH_APP_BASE_URL` | Yes | Absolute URL used to build email links (AUTHN-VERIFY-009) |
 | `SELFAUTH_CSRF_SECRET` | When `csrf.mode = "token"` | ≥ 32 random bytes, base64url |
 | `SELFAUTH_CSRF_SECRET_PREVIOUS` | No | Previous key during rotation |
+| `SELFAUTH_TOKEN_SIGNING_KEY` | When `tokens.enabled` | Private JWK (JSON) for signing access tokens (JWT-KEY-001) |
+| `SELFAUTH_TOKEN_SIGNING_KEY_PREVIOUS` | No | Previous signing key, verification only, during rotation (JWT-KEY-003) |
 | `NODE_ENV` (or adapter equivalent) | Yes | `production` enables strict checks (SEC-COOKIE-003) |
 | `DATABASE_URL` | App-owned | Used by the app's ORM; SelfAuth does not define it |
 

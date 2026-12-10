@@ -63,6 +63,7 @@
     }
   ],
   "independentAudit": false,
+  "capabilities": [],
   "limitations": [
     "SQLite is a single file on one host. It is claimed at authorization level, not production: the production profile expects a shared store for rate limits across instances (SEC-RATE-006), and SQLite does not give you that across machines.",
     "MySQL is claimed at authorization level, not production, until its production profile has been reviewed (isolation level, deadlock handling and collation were chosen and tested, not audited).",

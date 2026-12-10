@@ -185,6 +185,24 @@ Per-address limits use the client's address. Behind a reverse proxy or load bala
 
 :::
 
+### Access tokens (planned)
+
+The specification defines an optional token profile: short-lived JWT access tokens and rotating refresh tokens for mobile apps, desktop apps and command-line tools ([ADR 0030](https://github.com/thetejasmagade/selfauth/blob/main/docs/adr/0030-jwt-access-token-profile.md)). **No backend implements it yet.** The TypeScript backends accept and check these keys but don't act on them, and Gin and Flask reject them as unknown. Leave them out for now. Leaving the block out is the same as `enabled: false`.
+
+| Key | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| `tokens.enabled` | `false` | | Turns on the token routes |
+| `tokens.algorithm` | `"ES256"` | `ES256`, `EdDSA`, `RS256` | How access tokens are signed. The key comes from `SELFAUTH_TOKEN_SIGNING_KEY` |
+| `tokens.issuer` | none | an absolute URL | The `iss` claim. Required when enabled |
+| `tokens.audience` | none | | The `aud` claim. Required when enabled |
+| `tokens.accessTokenTtlSeconds` | `300` | 60 – 900 | How long an access token lasts |
+| `tokens.clockSkewSeconds` | `30` | 0 – 120 | Leeway for clocks that disagree |
+| `tokens.claims.email` | `false` | | Put the email address in access tokens |
+| `tokens.claims.roles` | `false` | | Put a snapshot of roles and permissions in access tokens |
+| `tokens.allowedBrowserOrigins` | `[]` | origins | Browser origins allowed to sign in for tokens. Browsers are refused by default |
+
+Refreshing has its own per-address limit, `rateLimit.tokenRefresh`, of 60 requests per 60 seconds by default.
+
 ## Authorization
 
 | Key | Default | Meaning |

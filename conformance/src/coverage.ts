@@ -58,7 +58,8 @@ export function checkCaseReferences(c: ConformanceCase): string[] {
   for (const step of c.steps) {
     const nested = step.op === "concurrent" ? [...allSteps([step])] : [step];
     for (const s of nested) {
-      for (const ref of [...findRefs(s.input), ...findRefs(s.expect?.assert)]) {
+      const refs = [...findRefs(s.input), ...findRefs(s.expect?.assert), ...findRefs(s.bearer)];
+      for (const ref of refs) {
         if (!saved.has(ref) && !given.has(ref)) {
           errors.push(`${c.id}: '$${ref}' used before it is saved`);
         }

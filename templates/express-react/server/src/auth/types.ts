@@ -49,6 +49,18 @@ export interface RateLimitOperation {
   perAddress: RateLimitRule;
 }
 
+/** `authentication.tokens` (CONFIGURATION_SPEC.md, TOKEN_PROFILE.md). */
+export interface TokenProfileConfig {
+  enabled: boolean;
+  algorithm: "ES256" | "EdDSA" | "RS256";
+  issuer?: string | undefined;
+  audience?: string | undefined;
+  accessTokenTtlSeconds: number;
+  clockSkewSeconds: number;
+  claims: { email: boolean; roles: boolean };
+  allowedBrowserOrigins: string[];
+}
+
 /** Fully resolved configuration (CONFIGURATION_SPEC.md). */
 export interface SelfAuthConfig {
   specVersion: string;
@@ -82,7 +94,11 @@ export interface SelfAuthConfig {
       register: RateLimitOperation;
       passwordResetRequest: RateLimitOperation;
       verificationResend: RateLimitOperation;
+      /** Token profile only (TOKEN_PROFILE.md); not implemented by this adapter yet. */
+      tokenRefresh?: { perAddress: RateLimitRule } | undefined;
     };
+    /** Token profile (TOKEN_PROFILE.md); not implemented by this adapter yet. */
+    tokens?: TokenProfileConfig | undefined;
   };
   authorization: {
     strategy: "rbac";

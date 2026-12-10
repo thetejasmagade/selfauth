@@ -1,4 +1,4 @@
-import { loadCases, runCase } from "@selfauth/conformance";
+import { loadCasesFor, runCase } from "@selfauth/conformance";
 import { afterAll, describe, it } from "vitest";
 import { ginDriver } from "./driver.ts";
 import { startHarness } from "./harness.ts";
@@ -10,7 +10,8 @@ import { startHarness } from "./harness.ts";
  * Set SELFAUTH_REQUIRE_POSTGRES=1 (CI does) to fail instead of skipping when no
  * database is configured.
  */
-const cases = await loadCases();
+// Cases for optional capabilities (specs/CONFORMANCE.md) run once the adapter record claims them.
+const cases = await loadCasesFor("gin");
 const harness = await startHarness();
 afterAll(() => harness.close());
 

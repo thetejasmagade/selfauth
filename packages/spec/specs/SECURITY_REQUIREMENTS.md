@@ -173,7 +173,9 @@ never defines custom cryptography.
   `auth.logout`, `auth.sessions.revoked_all`, `password.changed`,
   `password.reset.requested`, `password.reset.completed`, `email.verified`,
   `account.state_changed`, `role.assigned`, `role.removed`,
-  `role.permissions_changed`, `rate_limit.triggered`, `csrf.rejected`.
+  `role.permissions_changed`, `rate_limit.triggered`, `csrf.rejected`, and,
+  for adapters that implement the token profile, `auth.token.reuse_detected`
+  (TOKEN_PROFILE).
 - **[SEC-AUDIT-002]** (MUST) Each event MUST record: type, timestamp, outcome,
   user ID (if known), actor ID (if different), client address, user agent, and
   request ID where available, plus event-specific metadata.
@@ -237,6 +239,7 @@ user (CSRF); attacker who can inject script into the app (XSS).
 | Open redirect after login | SEC-REDIRECT-001 |
 | Secrets committed to repository | SEC-SECRET-001, SEC-SECRET-002 |
 | Repudiation of admin actions | AUTHZ-ADMIN-001, SEC-AUDIT-001…004 |
+| Token profile: forged, replayed or leaked access and refresh tokens | TOKEN_PROFILE §12 |
 
 Out of scope for this spec: XSS and injection prevention in application code,
 infrastructure hardening, email deliverability, and phishing — the adapters

@@ -160,6 +160,42 @@
       "requirement": "CONF-FILE-005",
       "methods": ["schema-test"],
       "how": "Schema rejects an unsupported major specVersion."
+    },
+    {
+      "requirement": "JWT-SCOPE-003",
+      "methods": ["code-review"],
+      "how": "Review confirms the token routes serve only the project's own clients: no client registration, consent, scope or ID-token handling exists.",
+      "requires": ["tokens"]
+    },
+    {
+      "requirement": "JWT-VERIFY-005",
+      "methods": ["code-review"],
+      "how": "Review confirms every authorization decision on a bearer request loads roles and permissions from the store and never reads the token's roles or permissions claims (CT-JWT-014 checks one path at runtime).",
+      "requires": ["tokens"]
+    },
+    {
+      "requirement": "JWT-EXT-001",
+      "methods": ["documentation"],
+      "how": "The token guide shows external verification in TypeScript (jose), Go (go-jose) and Python (PyJWT) against the JWKS, pinning the algorithm and checking typ, iss, aud and exp.",
+      "requires": ["tokens"]
+    },
+    {
+      "requirement": "JWT-EXT-002",
+      "methods": ["documentation"],
+      "how": "The token guide states that external verifiers accept a revoked session's access token until it expires, that role claims can be as stale, and how to ask the issuer instead.",
+      "requires": ["tokens"]
+    },
+    {
+      "requirement": "JWT-KEY-001",
+      "methods": ["adapter-test"],
+      "how": "Adapter test asserts the signing key is read only from SELFAUTH_TOKEN_SIGNING_KEY and that the configuration schema has no key field.",
+      "requires": ["tokens"]
+    },
+    {
+      "requirement": "JWT-KEY-002",
+      "methods": ["adapter-test"],
+      "how": "Adapter test asserts startup fails with tokens enabled when the key is missing, malformed, public-only, for another algorithm, or weaker than P-256, Ed25519 or 2048-bit RSA.",
+      "requires": ["tokens"]
     }
   ]
 }

@@ -80,6 +80,13 @@ export async function runCase(
   testCase: ConformanceCase,
   createDriver: DriverFactory,
 ): Promise<void> {
+  if (testCase.requires) {
+    // The token-profile operations get their HTTP mapping with the first adapter that implements
+    // them (proposals/jwt-access-tokens/PLAN.md, PR 2). Until then such a case cannot run.
+    throw new Error(
+      `${testCase.id} requires ${testCase.requires.join(", ")}, which this runner cannot execute yet`,
+    );
+  }
   const config: SelfAuthConfig = parseConfig(deepMerge(BASE_CONFIG, testCase.config ?? {}));
   const driver = await createDriver({
     config,

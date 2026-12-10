@@ -119,6 +119,7 @@ describe.each([
         const results = await runSuite(
           cases,
           ginDriver(harness.port, store === "postgresql" ? "postgres" : store),
+          { capabilities: record.capabilities },
         );
         const failed = results.filter((r) => !r.passed).map((r) => `${r.id}: ${r.error}`);
         expect(failed).toEqual([]);
@@ -127,6 +128,7 @@ describe.each([
           results,
           verification,
           signoffs: record.signoffs,
+          capabilities: record.capabilities,
         });
         expect(rank(achieved)).toBeGreaterThanOrEqual(rank(record.claims[store]!));
       } finally {
