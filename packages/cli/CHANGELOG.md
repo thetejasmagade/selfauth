@@ -1,5 +1,25 @@
 # @selfauth/cli
 
+## 0.22.0
+
+### Minor Changes
+
+- eb474b7: The Express backend implements the token profile (`TOKEN_PROFILE.md`): with `authentication.tokens.enabled` and a private JWK in `SELFAUTH_TOKEN_SIGNING_KEY`, it issues short-lived JWT access tokens (`POST /auth/token`), rotates single-use refresh tokens (`/auth/token/refresh`, `/auth/token/revoke`), publishes its keys at `/auth/.well-known/jwks.json`, and accepts `Authorization: Bearer` on every route that needs a signed-in user. It passes all 29 `CT-JWT-*` cases on memory, PostgreSQL, MySQL, SQLite and MongoDB, and its conformance record now claims the `tokens` capability. Signing and verification use `node:crypto`, so no dependency is added. See the new "Access tokens (JWT)" reference page. The profile stays off unless you turn it on, and nothing changes for cookie sessions.
+  
+  Every generated project gets a new migration, `20261210065756_selfauth_tokens` (Gin and Flask included, so later releases only add code): a nullable `kind` column on `auth_sessions` with the default `cookie`, the `token_reuse` revocation reason, and the `auth_refresh_tokens` table. It only adds things, so `selfauth db plan` reports it as safe; run `selfauth upgrade`, then apply it. MongoDB projects get the `auth_refresh_tokens` collection and its indexes from `npm run db:migrate`. Session lists now report each session's `kind`.
+  
+  `@selfauth/conformance`: the runner executes cases that `require` a capability. It maps the token operations to HTTP, sends them (and steps with `bearer`) as a native client, adds the `jwt` and JWKS views and `query` on `rawRequest`, and implements `forgeToken` and `rotateSigningKey` through the driver's `tokenKeys()` and `rotateSigningKey()`. An empty `set-cookie` list no longer counts as a header. CT-JWT-006 now asserts at least one `csrf.rejected` event, because SEC-CSRF-005 rate-limits them per address.
+- ab35b8d: The Fastify and Next.js backends implement the token profile too. They have the same routes as Express (`POST /auth/token`, `/auth/token/refresh`, `/auth/token/revoke`, `GET /auth/.well-known/jwks.json`), accept `Authorization: Bearer` on every route that needs a signed-in user (Next.js: `route`, `protect` and the auth handler), pass all 29 `CT-JWT-*` cases on every database, and their conformance records claim the `tokens` capability. The Next.js frontend is unchanged: it keeps the session cookie, and its proxy forwards an `Authorization` header untouched. Gin and Flask follow.
+- 705f69b: The Flask backend implements the token profile, so every backend now does. It has the same routes as the other backends (`POST /auth/token`, `/auth/token/refresh`, `/auth/token/revoke`, `GET /auth/.well-known/jwks.json`), accepts `Authorization: Bearer` on every route that needs a signed-in user, reads `SELFAUTH_TOKEN_SIGNING_KEY` and `SELFAUTH_TOKEN_SIGNING_KEY_PREVIOUS`, passes all 29 `CT-JWT-*` cases on every database, and its conformance record claims the `tokens` capability. `authentication.tokens` and `authentication.rateLimit.tokenRefresh` are no longer rejected as unknown keys. The Python core takes only the signatures from the `cryptography` package, which generated Flask projects now list in `requirements.txt`; a test has the Python and TypeScript cores verify each other's tokens for ES256, EdDSA and RS256. Upgrading a generated Flask project brings the session `kind` column and the refresh-token table (SQL migration `20261210065756_selfauth_tokens`, or two new MongoDB indexes): run `pip install -r requirements.txt` and `python -m app.cmd.migrate up` before starting the new version.
+- d7984d1: The Gin backend implements the token profile. It has the same routes as the TypeScript backends (`POST /auth/token`, `/auth/token/refresh`, `/auth/token/revoke`, `GET /auth/.well-known/jwks.json`), accepts `Authorization: Bearer` on every route that needs a signed-in user, reads `SELFAUTH_TOKEN_SIGNING_KEY` and `SELFAUTH_TOKEN_SIGNING_KEY_PREVIOUS`, passes all 29 `CT-JWT-*` cases on every database, and its conformance record claims the `tokens` capability. The Go core uses only the standard library; a test has the Go and TypeScript cores verify each other's tokens for ES256, EdDSA and RS256. Upgrading a generated Gin project brings the session `kind` column and the refresh-token table (SQL migration `20261210065756_selfauth_tokens`, or two new MongoDB indexes): run `go run ./cmd/migrate up` before starting the new version.
+
+### Patch Changes
+
+- eb474b7: The migration review now reads each pending migration against the migrations before it. For MySQL, a `MODIFY` that only appends values to an `ENUM` column (the way MySQL adds an enum value) no longer counts as a destructive type change, so `selfauth db migrate` applies the token profile migration without `--approve-destructive`. Any other `MODIFY` or `CHANGE`, including one that removes, reorders or renames a value, still needs approval.
+- Updated dependencies [eb474b7]
+  - @selfauth/migration@0.22.0
+  - @selfauth/spec@0.22.0
+
 ## 0.21.0
 
 ### Patch Changes
