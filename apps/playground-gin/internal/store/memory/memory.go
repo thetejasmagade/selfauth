@@ -38,12 +38,13 @@ type Store struct {
 	credentials map[string]Credential // by user id
 	sessions    map[string]auth.SessionRecord
 	tokens      map[string]auth.TokenRecord
+	refresh     map[string]auth.RefreshTokenRecord
 	roles       map[string][]string
 	userRoles   []UserRole
 	events      []auth.EventRecord
 	credSeq     int
 	// Insertion order, so listings and inspection are deterministic.
-	userOrder, sessionOrder, tokenOrder, credOrder []string
+	userOrder, sessionOrder, tokenOrder, credOrder, refreshOrder []string
 }
 
 var _ auth.Store = (*Store)(nil)
@@ -54,6 +55,7 @@ func New() *Store {
 		credentials: map[string]Credential{},
 		sessions:    map[string]auth.SessionRecord{},
 		tokens:      map[string]auth.TokenRecord{},
+		refresh:     map[string]auth.RefreshTokenRecord{},
 		roles:       map[string][]string{},
 	}
 }
@@ -169,6 +171,9 @@ func (s *Store) DeleteCredentials(_ context.Context, userID string) error {
 }
 
 func (s *Store) CreateSession(_ context.Context, session auth.SessionRecord) error {
+	if session.Kind == "" {
+		session.Kind = auth.SessionCookie
+	}
 	s.mu.Lock()
 	s.sessions[session.ID] = session
 	s.sessionOrder = append(s.sessionOrder, session.ID)
@@ -245,6 +250,50 @@ func (s *Store) ListActiveSessions(_ context.Context, userID string, now time.Ti
 		}
 	}
 	return out, nil
+}
+
+func (s *Store) CreateRefreshToken(_ context.Context, t auth.RefreshTokenRecord) error {
+	s.mu.Lock()
+	s.refresh[t.ID] = t
+	s.refreshOrder = append(s.refreshOrder, t.ID)
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *Store) FindRefreshToken(_ context.Context, tokenHash string) (*auth.RefreshTokenRecord, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, t := range s.refresh {
+		if t.TokenHash == tokenHash {
+			t := t
+			return &t, nil
+		}
+	}
+	return nil, nil
+}
+
+func (s *Store) ConsumeRefreshToken(_ context.Context, id string, now time.Time) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, ok := s.refresh[id]
+	if !ok || t.UsedAt != nil {
+		return false, nil
+	}
+	t.UsedAt = &now
+	s.refresh[id] = t
+	return true, nil
+}
+
+func (s *Store) UseSessionRefreshTokens(_ context.Context, sessionID string, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, t := range s.refresh {
+		if t.SessionID == sessionID && t.UsedAt == nil {
+			t.UsedAt = &now
+			s.refresh[id] = t
+		}
+	}
+	return nil
 }
 
 func (s *Store) CreateToken(_ context.Context, t auth.TokenRecord) error {
@@ -390,6 +439,7 @@ type Snapshot struct {
 	Credentials []Credential
 	Sessions    []auth.SessionRecord
 	Tokens      []auth.TokenRecord
+	Refresh     []auth.RefreshTokenRecord
 	UserRoles   []UserRole
 	Events      []auth.EventRecord
 }
@@ -409,6 +459,9 @@ func (s *Store) Snapshot() Snapshot {
 	}
 	for _, id := range s.tokenOrder {
 		snap.Tokens = append(snap.Tokens, s.tokens[id])
+	}
+	for _, id := range s.refreshOrder {
+		snap.Refresh = append(snap.Refresh, s.refresh[id])
 	}
 	snap.UserRoles = append(snap.UserRoles, s.userRoles...)
 	snap.Events = append(snap.Events, s.events...)

@@ -39,8 +39,8 @@ In production, `createAuth` throws unless the session cookie is `secure` and
 `appBaseUrl` uses https. With `authentication.tokens.enabled`, it also throws
 (`TokenKeyError`) when the signing key is missing, isn't a private key, doesn't
 match `tokens.algorithm` or is weaker than P-256, Ed25519 or 2048-bit RSA
-(JWT-KEY-002). Express, Fastify and Next.js implement the token profile; Gin and
-Flask don't yet.
+(JWT-KEY-002). Express, Fastify, Next.js and Gin implement the token profile;
+Flask doesn't yet.
 
 ## `Auth`
 

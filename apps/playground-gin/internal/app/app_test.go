@@ -388,3 +388,117 @@ func TestHandlerErrorBecomesInternalError(t *testing.T) {
 		t.Fatal("the error must not reach the client")
 	}
 }
+
+func tokenConfig(t *testing.T, edit func(*config.Tokens)) *config.Config {
+	t.Helper()
+	return testConfig(t, func(c *config.Config) {
+		tokens := &config.Tokens{
+			Enabled: true, Algorithm: "ES256", Issuer: "https://auth.example.test", Audience: "api",
+			AccessTokenTTLSeconds: 300, ClockSkewSeconds: 30, AllowedBrowserOrigins: []string{"https://spa.example.test"},
+		}
+		if edit != nil {
+			edit(tokens)
+		}
+		c.Authentication.Tokens = tokens
+	})
+}
+
+// JWT-KEY-002: the token profile cannot start without a usable key for its algorithm.
+func TestTokenProfileRefusesMissingOrMismatchedKeys(t *testing.T) {
+	base, _ := url.Parse("https://app.example.test")
+	edKey, err := auth.NewSigningJWK("EdDSA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, key := range map[string]string{"missing": "", "another algorithm": edKey, "not a key": "{"} {
+		_, err := NewAuth(AuthOptions{
+			Config: tokenConfig(t, nil), Env: config.Env{NodeEnv: "test", AppBaseURL: base, TokenSigningKey: key},
+			Store: memory.New(), Mailer: &auth.MemoryMailer{},
+		})
+		var keyErr *auth.TokenKeyError
+		if !errors.As(err, &keyErr) {
+			t.Errorf("%s: %v, want a TokenKeyError", name, err)
+		} else if key != "" && strings.Contains(keyErr.Error(), key) {
+			t.Errorf("%s: the error repeats the key", name)
+		}
+	}
+	// With the profile off, no key is needed and the token routes do not exist (JWT-SCOPE-001).
+	h := newHarness(t, testConfig(t, nil), "test")
+	if rec := h.do("POST", "/auth/token", credentials, nil); rec.Code != http.StatusNotFound {
+		t.Errorf("POST /auth/token with the profile off: %d", rec.Code)
+	}
+}
+
+func newTokenHarness(t *testing.T) *harness {
+	t.Helper()
+	cfg := tokenConfig(t, nil)
+	key, err := auth.NewSigningJWK("ES256")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, _ := url.Parse("https://app.example.test")
+	store := memory.New()
+	if err := store.SyncRoles(context.Background(), auth.RoleDefinitions(cfg)); err != nil {
+		t.Fatal(err)
+	}
+	a, err := NewAuth(AuthOptions{
+		Config: cfg, Env: config.Env{NodeEnv: "test", AppBaseURL: base, TokenSigningKey: key},
+		Store: store, Mailer: &auth.MemoryMailer{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	router, err := NewRouter(Options{Config: cfg, Auth: a})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &harness{t: t, router: router, auth: a}
+}
+
+// The Gin binding of the token profile: CORS for allowed origins without credentials, no CSRF
+// check for bearer requests, WWW-Authenticate on a bad token, and cookies left alone.
+func TestTokenProfileBinding(t *testing.T) {
+	h := newTokenHarness(t)
+	if rec := h.do("POST", "/auth/register", credentials, browser); rec.Code != http.StatusCreated {
+		t.Fatalf("register: %d %s", rec.Code, rec.Body.String())
+	}
+	spa := "https://spa.example.test"
+	pre := h.do("OPTIONS", "/auth/me", "", map[string]string{"Origin": spa, "Access-Control-Request-Method": "GET"})
+	if pre.Header().Get("Access-Control-Allow-Origin") != spa || pre.Header().Get("Access-Control-Allow-Credentials") != "" ||
+		pre.Header().Get("Access-Control-Allow-Headers") != "Content-Type, Authorization" {
+		t.Errorf("preflight from an allowed origin: %v", pre.Header())
+	}
+	if rec := h.do("POST", "/auth/token", credentials, map[string]string{"Origin": "https://evil.example"}); errorCode(t, rec) != "CSRF_FAILED" {
+		t.Errorf("token login from another origin: %d", rec.Code)
+	}
+	rec := h.do("POST", "/auth/token", credentials, map[string]string{"Origin": spa})
+	if rec.Code != http.StatusOK || rec.Header().Get("Set-Cookie") != "" {
+		t.Fatalf("token login: %d %v %s", rec.Code, rec.Header(), rec.Body.String())
+	}
+	var pair struct{ AccessToken, RefreshToken, TokenType string }
+	_ = json.Unmarshal(rec.Body.Bytes(), &pair)
+	bearer := map[string]string{"Authorization": "Bearer " + pair.AccessToken}
+
+	me := h.do("GET", "/auth/me", "", bearer)
+	if me.Code != http.StatusOK || strings.Contains(me.Body.String(), "csrfToken") {
+		t.Errorf("/me with a bearer token: %d %s", me.Code, me.Body.String())
+	}
+	// No CSRF header, no Origin: a bearer token is not an ambient credential (JWT-CSRF-001).
+	if rec := h.do("POST", "/auth/logout-all", "", bearer); rec.Code != http.StatusNoContent || rec.Header().Get("Set-Cookie") != "" {
+		t.Errorf("bearer logout-all: %d %v", rec.Code, rec.Header())
+	}
+	bad := h.do("GET", "/auth/me", "", bearer)
+	if bad.Code != http.StatusUnauthorized || bad.Header().Get("WWW-Authenticate") != `Bearer error="invalid_token"` {
+		t.Errorf("a revoked session's token: %d %q", bad.Code, bad.Header().Get("WWW-Authenticate"))
+	}
+	// With the profile on, an Authorization header decides even when a cookie is also sent.
+	login := h.do("POST", "/auth/login", credentials, browser)
+	cookie := login.Header().Get("Set-Cookie")
+	if rec := h.do("GET", "/auth/me", "", map[string]string{"Cookie": strings.Split(cookie, ";")[0], "Authorization": "Bearer nope"}); rec.Code != http.StatusUnauthorized {
+		t.Errorf("a bad bearer token next to a good cookie: %d", rec.Code)
+	}
+	if jwks := h.do("GET", "/auth/.well-known/jwks.json", "", nil); jwks.Code != http.StatusOK ||
+		jwks.Header().Get("Cache-Control") != "public, max-age=300" {
+		t.Errorf("jwks: %d %q", jwks.Code, jwks.Header().Get("Cache-Control"))
+	}
+}

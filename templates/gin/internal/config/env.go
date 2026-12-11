@@ -18,6 +18,9 @@ type Env struct {
 	AppBaseURL         *url.URL
 	CSRFSecret         []byte
 	CSRFSecretPrevious []byte
+	// Token profile signing keys, private JWKs (JWT-KEY-001). Checked when the profile starts.
+	TokenSigningKey         string
+	TokenSigningKeyPrevious string
 }
 
 func (e Env) Production() bool { return e.NodeEnv == "production" }
@@ -74,6 +77,8 @@ func LoadEnv(lookup func(string) (string, bool)) (Env, error) {
 	}
 	env.CSRFSecret = secret("SELFAUTH_CSRF_SECRET")
 	env.CSRFSecretPrevious = secret("SELFAUTH_CSRF_SECRET_PREVIOUS")
+	env.TokenSigningKey = get("SELFAUTH_TOKEN_SIGNING_KEY", "")
+	env.TokenSigningKeyPrevious = get("SELFAUTH_TOKEN_SIGNING_KEY_PREVIOUS", "")
 
 	if err := errors.Join(problems...); err != nil {
 		return Env{}, fmt.Errorf("invalid environment:\n%w", err)

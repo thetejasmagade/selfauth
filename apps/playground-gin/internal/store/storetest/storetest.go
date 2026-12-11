@@ -168,6 +168,99 @@ func Run(t *testing.T, newStore func(t *testing.T) auth.Store) {
 		}
 	})
 
+	t.Run("session kinds (JWT-REFRESH-007)", func(t *testing.T) {
+		s := fresh(t)
+		u, _ := s.CreateUser(ctx, user("a@b.co"), "h", []string{"user"})
+		want := map[string]auth.SessionKind{}
+		for _, kind := range []auth.SessionKind{"", auth.SessionCookie, auth.SessionToken} {
+			x := auth.SessionRecord{
+				ID: auth.NewID(), Kind: kind, TokenHash: hashOf("kind" + string(kind)), UserID: u.ID, CreatedAt: now,
+				LastSeenAt: now, IdleExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(time.Hour),
+			}
+			if err := s.CreateSession(ctx, x); err != nil {
+				t.Fatal(err)
+			}
+			expected := kind
+			if expected == "" {
+				expected = auth.SessionCookie
+			}
+			want[x.ID] = expected
+			if got, _ := s.FindSessionByID(ctx, x.ID); got == nil || got.Kind != expected {
+				t.Fatalf("kind %q read back as %+v, want %q", kind, got, expected)
+			}
+		}
+		// The sessions share a creation time, so the list order between them is not defined.
+		list, _ := s.ListActiveSessions(ctx, u.ID, now)
+		if len(list) != 3 {
+			t.Fatalf("listed %d sessions, want 3", len(list))
+		}
+		for _, x := range list {
+			if x.Kind != want[x.ID] {
+				t.Fatalf("listed session %s has kind %q, want %q", x.ID, x.Kind, want[x.ID])
+			}
+		}
+	})
+
+	t.Run("a refresh token is consumed once, even concurrently (JWT-REFRESH-003)", func(t *testing.T) {
+		s := fresh(t)
+		u, _ := s.CreateUser(ctx, user("a@b.co"), "h", []string{"user"})
+		session := auth.SessionRecord{
+			ID: auth.NewID(), Kind: auth.SessionToken, TokenHash: hashOf("refresh-session"), UserID: u.ID, CreatedAt: now,
+			LastSeenAt: now, IdleExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(time.Hour),
+		}
+		if err := s.CreateSession(ctx, session); err != nil {
+			t.Fatal(err)
+		}
+		first := auth.RefreshTokenRecord{ID: auth.NewID(), SessionID: session.ID, TokenHash: hashOf("r1"), CreatedAt: now}
+		second := auth.RefreshTokenRecord{ID: auth.NewID(), SessionID: session.ID, TokenHash: hashOf("r2"), CreatedAt: now}
+		for _, r := range []auth.RefreshTokenRecord{first, second} {
+			if err := s.CreateRefreshToken(ctx, r); err != nil {
+				t.Fatal(err)
+			}
+		}
+		found, err := s.FindRefreshToken(ctx, first.TokenHash)
+		if err != nil || found == nil || found.ID != first.ID || found.SessionID != session.ID || found.UsedAt != nil ||
+			!found.CreatedAt.Equal(now) {
+			t.Fatalf("refresh token read back as %+v (%v)", found, err)
+		}
+		if missing, err := s.FindRefreshToken(ctx, hashOf("nope")); missing != nil || err != nil {
+			t.Fatalf("an unknown hash: %v %v", missing, err)
+		}
+		var wins atomic.Int32
+		var wg sync.WaitGroup
+		for i := 0; i < 20; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if ok, err := s.ConsumeRefreshToken(ctx, first.ID, now); err != nil {
+					t.Error(err)
+				} else if ok {
+					wins.Add(1)
+				}
+			}()
+		}
+		wg.Wait()
+		if wins.Load() != 1 {
+			t.Fatalf("%d concurrent consumes succeeded, want 1", wins.Load())
+		}
+		if used, _ := s.FindRefreshToken(ctx, first.TokenHash); used == nil || used.UsedAt == nil || !used.UsedAt.Equal(now) {
+			t.Fatalf("a consumed token must record when: %+v", used)
+		}
+		later := now.Add(time.Minute)
+		if err := s.UseSessionRefreshTokens(ctx, session.ID, later); err != nil {
+			t.Fatal(err)
+		}
+		if ok, _ := s.ConsumeRefreshToken(ctx, second.ID, later); ok {
+			t.Fatal("a token of the session must be used up by UseSessionRefreshTokens")
+		}
+		if used, _ := s.FindRefreshToken(ctx, first.TokenHash); !used.UsedAt.Equal(now) {
+			t.Fatal("UseSessionRefreshTokens must not change a token already used")
+		}
+		if ok, err := s.ConsumeRefreshToken(ctx, "not-a-uuid", now); ok || err != nil {
+			t.Fatalf("an id of another shape: %v %v", ok, err)
+		}
+	})
+
 	t.Run("a one-time token is consumed once, even concurrently", func(t *testing.T) {
 		s := fresh(t)
 		u, _ := s.CreateUser(ctx, user("a@b.co"), "h", []string{"user"})

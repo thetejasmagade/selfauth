@@ -555,6 +555,18 @@
           "target": "internal/auth/store.go"
         },
         {
+          "source": "apps/playground-gin/internal/auth/testdata/rsa-1024.jwk.json",
+          "target": "internal/auth/testdata/rsa-1024.jwk.json"
+        },
+        {
+          "source": "apps/playground-gin/internal/auth/tokens.go",
+          "target": "internal/auth/tokens.go"
+        },
+        {
+          "source": "apps/playground-gin/internal/auth/tokens_test.go",
+          "target": "internal/auth/tokens_test.go"
+        },
+        {
           "source": "apps/playground-gin/internal/config/config.go",
           "target": "internal/config/config.go"
         },

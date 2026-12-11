@@ -59,7 +59,7 @@ Some rules are enforced for you: you can't grant a permission you don't hold, an
 
 ## Access tokens
 
-With [the token profile](./access-tokens) turned on (`authentication.tokens.enabled`), the Express, Fastify and Next.js backends add these routes for clients that aren't browsers. While it's off they answer `404 NOT_FOUND`.
+With [the token profile](./access-tokens) turned on (`authentication.tokens.enabled`), the Express, Fastify, Next.js and Gin backends add these routes for clients that aren't browsers. While it's off they answer `404 NOT_FOUND`.
 
 | Route | Body | Success | Typical errors |
 | --- | --- | --- | --- |

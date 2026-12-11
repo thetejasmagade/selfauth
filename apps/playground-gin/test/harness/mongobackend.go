@@ -178,6 +178,18 @@ func (b *mongoBackend) inspect(ctx context.Context, entity string) ([]map[string
 			return nil, err
 		}
 		for _, d := range docs {
+			row := jsonDoc(d)
+			if k, ok := row["kind"].(string); !ok || k == "" {
+				row["kind"] = "cookie"
+			}
+			out = append(out, row)
+		}
+	case "refreshToken":
+		docs, err := b.find(ctx, "auth_refresh_tokens", bson.M{}, "createdAt")
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range docs {
 			out = append(out, jsonDoc(d))
 		}
 	case "passwordResetToken", "emailVerificationToken":

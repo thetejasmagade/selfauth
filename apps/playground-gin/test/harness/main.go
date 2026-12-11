@@ -16,6 +16,8 @@
 //	GET    /__control/instances/{id}/events
 //	GET    /__control/instances/{id}/logs
 //	GET    /__control/instances/{id}/list-filtered
+//	GET    /__control/instances/{id}/token-keys      the private signing keys (token profile)
+//	POST   /__control/instances/{id}/rotate-key      a new current key; the old one becomes previous
 //	ANY    /i/{id}/...                           the application itself
 package main
 
@@ -81,6 +83,8 @@ type instance struct {
 	backend backend
 	store   auth.Store
 	logs    *auth.MemoryLogSink
+	// tokenKeys is the signing key ring while the token profile is on.
+	tokenKeys *auth.TokenKeyRing
 
 	mu           sync.Mutex
 	resources    []resource
@@ -244,6 +248,36 @@ func (s *server) control(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, events)
 	case action == "logs":
 		writeJSON(w, http.StatusOK, inst.logs.Lines())
+	case action == "token-keys":
+		ring := inst.tokenKeys
+		if ring == nil {
+			fail(w, http.StatusBadRequest, errors.New("the token profile is not enabled"))
+			return
+		}
+		out := map[string]any{"current": ring.Current().JWK}
+		if prev := ring.Previous(); prev != nil {
+			out["previous"] = prev.JWK
+		}
+		writeJSON(w, http.StatusOK, out)
+	case action == "rotate-key" && r.Method == http.MethodPost:
+		ring := inst.tokenKeys
+		if ring == nil {
+			fail(w, http.StatusBadRequest, errors.New("the token profile is not enabled"))
+			return
+		}
+		current := ring.Current()
+		raw, err := auth.NewSigningJWK(current.Algorithm)
+		if err == nil {
+			var next *auth.SigningKey
+			if next, err = auth.LoadSigningKey(raw, current.Algorithm, "SELFAUTH_TOKEN_SIGNING_KEY"); err == nil {
+				ring.Replace(next, current)
+			}
+		}
+		if err != nil {
+			fail(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	case action == "list-filtered":
 		inst.mu.Lock()
 		v := inst.listFiltered
@@ -291,6 +325,14 @@ func (s *server) build(ctx context.Context, cfg *config.Config, req createReques
 	if req.Environment == "production" {
 		env.NodeEnv = "production"
 	}
+	if cfg.TokensEnabled() {
+		// A fresh key per instance, for the configured algorithm, from the environment as in production.
+		key, err := auth.NewSigningJWK(cfg.Authentication.Tokens.Algorithm)
+		if err != nil {
+			return nil, err
+		}
+		env.TokenSigningKey = key
+	}
 	inst := &instance{
 		clock: auth.NewManualClock(), mailer: &auth.MemoryMailer{},
 		logs: &auth.MemoryLogSink{}, fixtures: map[string]map[string]string{},
@@ -332,6 +374,7 @@ func (s *server) build(ctx context.Context, cfg *config.Config, req createReques
 	if err != nil {
 		return nil, err
 	}
+	inst.tokenKeys = a.Service().TokenKeys()
 
 	// Fixtures are written directly to storage, as a seed script would.
 	hasher := auth.NewPasswordHasher(cfg.Authentication.Password.Hashing)

@@ -187,7 +187,7 @@ Per-address limits use the client's address. Behind a reverse proxy or load bala
 
 ### Access tokens
 
-The optional token profile: short-lived JWT access tokens and rotating refresh tokens for mobile apps, desktop apps and command-line tools. See [Access tokens (JWT)](./access-tokens) for how to use it. **Express, Fastify and Next.js implement it.** Gin and Flask reject these keys as unknown, so leave them out there for now. Leaving the block out is the same as `enabled: false`.
+The optional token profile: short-lived JWT access tokens and rotating refresh tokens for mobile apps, desktop apps and command-line tools. See [Access tokens (JWT)](./access-tokens) for how to use it. **Express, Fastify, Next.js and Gin implement it.** Flask rejects these keys as unknown, so leave them out there for now. Leaving the block out is the same as `enabled: false`.
 
 | Key | Default | Range | Meaning |
 | --- | --- | --- | --- |

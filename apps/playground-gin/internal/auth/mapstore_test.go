@@ -112,3 +112,11 @@ func (m *mapStore) AddUserRole(context.Context, string, string, *string, time.Ti
 func (m *mapStore) RemoveUserRole(context.Context, string, string) error                  { return nil }
 func (m *mapStore) CountActiveUsersWithRole(context.Context, string) (int, error)         { return 0, nil }
 func (m *mapStore) RecordEvent(context.Context, EventRecord) error                        { return nil }
+func (m *mapStore) CreateRefreshToken(context.Context, RefreshTokenRecord) error          { return nil }
+func (m *mapStore) FindRefreshToken(context.Context, string) (*RefreshTokenRecord, error) {
+	return nil, nil
+}
+func (m *mapStore) ConsumeRefreshToken(context.Context, string, time.Time) (bool, error) {
+	return false, nil
+}
+func (m *mapStore) UseSessionRefreshTokens(context.Context, string, time.Time) error { return nil }

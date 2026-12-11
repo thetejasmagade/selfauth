@@ -53,9 +53,12 @@ clients, no consent, no scopes, no ID tokens. The token endpoint is for the proj
 - Native apps and other services get a standard format their tooling already understands.
 - The project now has a signing key to manage. It lives in the environment, is validated at
   startup, and can be rotated (SEC-SECRET-003, SEC-SECRET-004).
-- Each language gains one maintained JOSE library (`jose` for TypeScript, `go-jose` for Go,
-  `PyJWT` with `cryptography` for Python). JWT parsing is where the well-known mistakes live
-  (`alg: none`, algorithm confusion, missing audience checks), so we don't hand-roll it.
+- The signatures come from each platform's own cryptography (`node:crypto`, Go's `crypto/*`,
+  `PyJWT` with `cryptography` for Python). The planned `jose` and `go-jose` were dropped during
+  implementation: the verification order is SelfAuth's own code either way, and JWT parsing is
+  where the well-known mistakes live (`alg: none`, algorithm confusion, missing audience checks).
+  So the verifier is covered three ways: forged-token conformance cases, a random-edit test in
+  each core, and a test where the Go and TypeScript cores verify each other's tokens.
 - The data model gains a session `kind` and a refresh-token table, so existing projects need a
   migration when they turn the profile on.
 - The issuing app still does one session lookup per request. The profile is about transport and

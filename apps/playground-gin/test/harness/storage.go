@@ -60,7 +60,7 @@ func (b *memoryBackend) inspect(_ context.Context, entity string) ([]map[string]
 				reason = string(*s.RevokedReason)
 			}
 			out = append(out, map[string]any{
-				"id": s.ID, "tokenHash": s.TokenHash, "userId": s.UserID,
+				"id": s.ID, "kind": string(s.Kind), "tokenHash": s.TokenHash, "userId": s.UserID,
 				"createdAt": iso(s.CreatedAt), "lastSeenAt": iso(s.LastSeenAt),
 				"idleExpiresAt": iso(s.IdleExpiresAt), "absoluteExpiresAt": iso(s.AbsoluteExpiresAt),
 				"revokedAt": isoPtr(s.RevokedAt), "revokedReason": reason,
@@ -81,6 +81,13 @@ func (b *memoryBackend) inspect(_ context.Context, entity string) ([]map[string]
 				"id": t.ID, "kind": string(t.Kind), "userId": t.UserID, "tokenHash": t.TokenHash,
 				"email": strPtr(t.Email), "expiresAt": iso(t.ExpiresAt), "usedAt": isoPtr(t.UsedAt),
 				"invalidatedAt": isoPtr(t.InvalidatedAt), "createdAt": iso(t.CreatedAt),
+			})
+		}
+	case "refreshToken":
+		for _, t := range snap.Refresh {
+			out = append(out, map[string]any{
+				"id": t.ID, "sessionId": t.SessionID, "tokenHash": t.TokenHash,
+				"createdAt": iso(t.CreatedAt), "usedAt": isoPtr(t.UsedAt),
 			})
 		}
 	default:

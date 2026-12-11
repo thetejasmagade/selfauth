@@ -39,11 +39,23 @@ func NewAuth(o AuthOptions) (*ginauth.Auth, error) {
 	if rateStore == nil {
 		rateStore = auth.NewMemoryRateLimitStore()
 	}
+	var tokens *auth.AccessTokens
+	if cfg.TokensEnabled() {
+		// The keys come from the environment only; an unusable key stops the start (JWT-KEY-002).
+		ring, err := auth.LoadKeyRing(cfg.Authentication.Tokens.Algorithm, o.Env.TokenSigningKey, o.Env.TokenSigningKeyPrevious)
+		if err != nil {
+			return nil, err
+		}
+		if tokens, err = auth.NewAccessTokens(ring, *cfg.Authentication.Tokens, clock); err != nil {
+			return nil, err
+		}
+	}
 	service := auth.NewService(auth.Deps{
 		Config: cfg, Store: o.Store, Mailer: o.Mailer, Clock: clock,
 		Hasher:     auth.NewPasswordHasher(cfg.Authentication.Password.Hashing),
 		Limiter:    auth.NewRateLimiter(rateStore, clock),
 		AppBaseURL: o.Env.AppBaseURL,
+		Tokens:     tokens,
 	})
 	return ginauth.New(ginauth.Options{
 		Config: cfg, Service: service, Policies: auth.NewPolicyRegistry(), AppBaseURL: o.Env.AppBaseURL,

@@ -27,6 +27,23 @@ func (a *Auth) handler(fn func(c *gin.Context) error) gin.HandlerFunc {
 	}
 }
 
+// tokenRoute refuses browsers unless their origin is allowed (JWT-LOGIN-005). It reports
+// whether the request may go on.
+func (a *Auth) tokenRoute(c *gin.Context) bool {
+	o, hasOrigin := header(c, "Origin")
+	fetchSite, hasFetchSite := header(c, "Sec-Fetch-Site")
+	browser := hasOrigin || (hasFetchSite && fetchSite != "none")
+	if _, allowed := a.tokenOrigins[o]; browser && !(hasOrigin && allowed) {
+		if err := a.service.CSRFRejected(detached(c), a.rc(c)); err != nil {
+			a.Abort(c, err)
+			return false
+		}
+		a.Abort(c, &auth.Error{Code: auth.CSRFFailed, Message: "Request origin could not be verified."})
+		return false
+	}
+	return true
+}
+
 func noContent(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 	c.Writer.WriteHeaderNow()
@@ -42,6 +59,54 @@ func (a *Auth) RegisterRoutes(group *gin.RouterGroup) {
 	})
 	svc := a.service
 	ctx := detached
+
+	// Token profile routes exist only when it is on; otherwise they are NOT_FOUND (JWT-SCOPE-001).
+	if svc.TokensEnabled() {
+		group.POST("/token", a.handler(func(c *gin.Context) error {
+			if !a.tokenRoute(c) {
+				return nil
+			}
+			result, err := svc.TokenLogin(ctx(c), httpx.Body(c), a.rc(c))
+			if err != nil {
+				return err
+			}
+			c.JSON(http.StatusOK, result)
+			return nil
+		}))
+
+		group.POST("/token/refresh", a.handler(func(c *gin.Context) error {
+			if !a.tokenRoute(c) {
+				return nil
+			}
+			pair, err := svc.Refresh(ctx(c), httpx.Body(c), a.rc(c))
+			if err != nil {
+				return err
+			}
+			c.JSON(http.StatusOK, pair)
+			return nil
+		}))
+
+		group.POST("/token/revoke", a.handler(func(c *gin.Context) error {
+			if !a.tokenRoute(c) {
+				return nil
+			}
+			if err := svc.RevokeToken(ctx(c), httpx.Body(c), a.rc(c)); err != nil {
+				return err
+			}
+			noContent(c)
+			return nil
+		}))
+
+		group.GET("/.well-known/jwks.json", a.handler(func(c *gin.Context) error {
+			jwks, err := svc.JWKS()
+			if err != nil {
+				return err
+			}
+			c.Header("Cache-Control", "public, max-age=300") // JWT-KEY-004
+			c.JSON(http.StatusOK, jwks)
+			return nil
+		}))
+	}
 
 	group.POST("/register", a.handler(func(c *gin.Context) error {
 		result, err := svc.Register(ctx(c), httpx.Body(c), a.rc(c))
@@ -69,6 +134,16 @@ func (a *Auth) RegisterRoutes(group *gin.RouterGroup) {
 	}))
 
 	group.POST("/logout", a.handler(func(c *gin.Context) error {
+		if viaBearer(c) {
+			// Bearer logout revokes the token's session and leaves cookies alone (JWT-OPS-002).
+			if session := a.Context(c); session != nil {
+				if err := svc.LogoutSession(ctx(c), session, a.rc(c)); err != nil {
+					return err
+				}
+			}
+			noContent(c)
+			return nil
+		}
 		presented, _ := c.Get(presentedKey)
 		if err := svc.Logout(ctx(c), presented.(string), a.rc(c)); err != nil {
 			return err
@@ -86,7 +161,9 @@ func (a *Auth) RegisterRoutes(group *gin.RouterGroup) {
 		if err := svc.LogoutAll(ctx(c), session, a.rc(c)); err != nil {
 			return err
 		}
-		a.clearSessionCookie(c)
+		if !viaBearer(c) {
+			a.clearSessionCookie(c)
+		}
 		noContent(c)
 		return nil
 	}))
@@ -100,7 +177,11 @@ func (a *Auth) RegisterRoutes(group *gin.RouterGroup) {
 		if err != nil {
 			return err
 		}
-		c.JSON(http.StatusOK, a.csrfField(gin.H{"user": me.User, "session": me.Session}, session.Session.ID))
+		body := gin.H{"user": me.User, "session": me.Session}
+		if session.Transport == auth.TransportCookie {
+			body = a.csrfField(body, session.Session.ID)
+		}
+		c.JSON(http.StatusOK, body)
 		return nil
 	}))
 
@@ -150,6 +231,18 @@ func (a *Auth) RegisterRoutes(group *gin.RouterGroup) {
 		if !ok {
 			return nil
 		}
+		if session.Transport == auth.TransportBearer {
+			// Bearer: the session stays and a new token pair replaces the old one (JWT-OPS-003).
+			pair, err := svc.ChangePasswordWithToken(ctx(c), session, httpx.Body(c), a.rc(c))
+			if err != nil {
+				return err
+			}
+			c.JSON(http.StatusOK, gin.H{
+				"status": "changed", "tokenType": pair.TokenType, "accessToken": pair.AccessToken,
+				"expiresIn": pair.ExpiresIn, "refreshToken": pair.RefreshToken,
+			})
+			return nil
+		}
 		issued, err := svc.ChangePassword(ctx(c), session, httpx.Body(c), a.rc(c))
 		if err != nil {
 			return err
@@ -183,7 +276,9 @@ func (a *Auth) RegisterRoutes(group *gin.RouterGroup) {
 		if err := svc.DeleteAccount(ctx(c), session, httpx.Body(c), a.rc(c)); err != nil {
 			return err
 		}
-		a.clearSessionCookie(c)
+		if !viaBearer(c) {
+			a.clearSessionCookie(c)
+		}
 		noContent(c)
 		return nil
 	}))

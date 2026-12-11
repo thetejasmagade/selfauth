@@ -65,11 +65,11 @@ includes credentials. Each entry of `sessions` also has `kind`: `cookie` or
 
 ## Access tokens
 
-With `authentication.tokens.enabled`, the Express, Fastify and Next.js servers also issue JWT access
+With `authentication.tokens.enabled`, the Express, Fastify, Next.js and Gin servers also issue JWT access
 tokens and refresh tokens for native apps, command-line tools and other services
 ([TOKEN_PROFILE.md](../../packages/spec/specs/TOKEN_PROFILE.md), [guide](../../website/reference/access-tokens.md)).
 These routes exist only while the profile is on; otherwise they are `404 NOT_FOUND`.
-Gin and Flask follow in later releases.
+Flask follows in a later release.
 
 | Method | Path | Body | Success |
 | --- | --- | --- | --- |

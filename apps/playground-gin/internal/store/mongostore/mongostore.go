@@ -73,7 +73,10 @@ type userDoc struct {
 }
 
 type sessionDoc struct {
-	ID                string     `bson:"_id"`
+	ID string `bson:"_id"`
+	// Kind is the token profile's session kind; documents written before it have none and
+	// count as cookie sessions.
+	Kind              string     `bson:"kind"`
 	TokenHash         string     `bson:"tokenHash"`
 	UserID            string     `bson:"userId"`
 	CreatedAt         time.Time  `bson:"createdAt"`
@@ -99,6 +102,15 @@ type tokenDoc struct {
 	CreatedAt     time.Time  `bson:"createdAt"`
 }
 
+// refreshTokenDoc is a single-use refresh token of a token session (JWT-REFRESH-001).
+type refreshTokenDoc struct {
+	ID        string     `bson:"_id"`
+	SessionID string     `bson:"sessionId"`
+	TokenHash string     `bson:"tokenHash"`
+	CreatedAt time.Time  `bson:"createdAt"`
+	UsedAt    *time.Time `bson:"usedAt"`
+}
+
 type roleDoc struct {
 	Name        string   `bson:"_id"`
 	IsSystem    bool     `bson:"isSystem"`
@@ -120,7 +132,7 @@ type eventDoc struct {
 
 // Store implements auth.Store.
 type Store struct {
-	users, sessions, tokens, roles, events *mongo.Collection
+	users, sessions, tokens, refresh, roles, events *mongo.Collection
 }
 
 var _ auth.Store = (*Store)(nil)
@@ -130,6 +142,7 @@ const (
 	usersC     = "auth_users"
 	sessionsC  = "auth_sessions"
 	tokensC    = "auth_one_time_tokens"
+	refreshC   = "auth_refresh_tokens"
 	rolesC     = "auth_roles"
 	eventsC    = "auth_security_events"
 	rateLimitC = "auth_rate_limits"
@@ -138,7 +151,7 @@ const (
 func New(db *mongo.Database) *Store {
 	return &Store{
 		users: db.Collection(usersC), sessions: db.Collection(sessionsC), tokens: db.Collection(tokensC),
-		roles: db.Collection(rolesC), events: db.Collection(eventsC),
+		refresh: db.Collection(refreshC), roles: db.Collection(rolesC), events: db.Collection(eventsC),
 	}
 }
 
@@ -264,9 +277,12 @@ func (s *Store) DeleteCredentials(ctx context.Context, userID string) error {
 
 func (d sessionDoc) record() *auth.SessionRecord {
 	r := &auth.SessionRecord{
-		ID: d.ID, TokenHash: d.TokenHash, UserID: d.UserID, CreatedAt: d.CreatedAt, LastSeenAt: d.LastSeenAt,
+		ID: d.ID, Kind: auth.SessionCookie, TokenHash: d.TokenHash, UserID: d.UserID, CreatedAt: d.CreatedAt, LastSeenAt: d.LastSeenAt,
 		IdleExpiresAt: d.IdleExpiresAt, AbsoluteExpiresAt: d.AbsoluteExpiresAt, RevokedAt: d.RevokedAt,
 		IPAddress: d.IPAddress, UserAgent: d.UserAgent, ReauthenticatedAt: d.ReauthenticatedAt,
+	}
+	if d.Kind != "" {
+		r.Kind = auth.SessionKind(d.Kind)
 	}
 	if d.RevokedReason != nil {
 		reason := auth.SessionRevokedReason(*d.RevokedReason)
@@ -276,8 +292,12 @@ func (d sessionDoc) record() *auth.SessionRecord {
 }
 
 func (s *Store) CreateSession(ctx context.Context, x auth.SessionRecord) error {
+	kind := x.Kind
+	if kind == "" {
+		kind = auth.SessionCookie
+	}
 	_, err := s.sessions.InsertOne(ctx, sessionDoc{
-		ID: x.ID, TokenHash: x.TokenHash, UserID: x.UserID, CreatedAt: x.CreatedAt, LastSeenAt: x.LastSeenAt,
+		ID: x.ID, Kind: string(kind), TokenHash: x.TokenHash, UserID: x.UserID, CreatedAt: x.CreatedAt, LastSeenAt: x.LastSeenAt,
 		IdleExpiresAt: x.IdleExpiresAt, AbsoluteExpiresAt: x.AbsoluteExpiresAt, IPAddress: x.IPAddress,
 		UserAgent: x.UserAgent, ReauthenticatedAt: x.ReauthenticatedAt,
 	})
@@ -344,6 +364,41 @@ func (s *Store) ListActiveSessions(ctx context.Context, userID string, now time.
 		out = append(out, *d.record())
 	}
 	return out, nil
+}
+
+// ── refresh tokens (token profile) ──
+
+func (s *Store) CreateRefreshToken(ctx context.Context, t auth.RefreshTokenRecord) error {
+	_, err := s.refresh.InsertOne(ctx, refreshTokenDoc{
+		ID: t.ID, SessionID: t.SessionID, TokenHash: t.TokenHash, CreatedAt: t.CreatedAt, UsedAt: t.UsedAt,
+	})
+	return err
+}
+
+func (s *Store) FindRefreshToken(ctx context.Context, tokenHash string) (*auth.RefreshTokenRecord, error) {
+	var d refreshTokenDoc
+	if err := s.refresh.FindOne(ctx, bson.M{"tokenHash": tokenHash}).Decode(&d); err != nil {
+		if notFound(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &auth.RefreshTokenRecord{ID: d.ID, SessionID: d.SessionID, TokenHash: d.TokenHash, CreatedAt: d.CreatedAt, UsedAt: d.UsedAt}, nil
+}
+
+// ConsumeRefreshToken is a conditional update: of concurrent refreshes with one token exactly
+// one succeeds (JWT-REFRESH-003).
+func (s *Store) ConsumeRefreshToken(ctx context.Context, id string, now time.Time) (bool, error) {
+	res, err := s.refresh.UpdateOne(ctx, bson.M{"_id": id, "usedAt": nil}, bson.M{"$set": bson.M{"usedAt": now}})
+	if err != nil {
+		return false, err
+	}
+	return res.ModifiedCount == 1, nil
+}
+
+func (s *Store) UseSessionRefreshTokens(ctx context.Context, sessionID string, now time.Time) error {
+	_, err := s.refresh.UpdateMany(ctx, bson.M{"sessionId": sessionID, "usedAt": nil}, bson.M{"$set": bson.M{"usedAt": now}})
+	return err
 }
 
 // ── one-time tokens ──

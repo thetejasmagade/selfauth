@@ -22,6 +22,8 @@ const (
 	authKey       = "selfauth.context"
 	authorizedKey = "selfauth.authorized"
 	presentedKey  = "selfauth.presentedToken"
+	// bearerKey is set when the request carries an Authorization header and the token profile is on.
+	bearerKey = "selfauth.bearer"
 )
 
 // Options configure the adapter.
@@ -49,6 +51,9 @@ type Auth struct {
 	csrfPrev   []byte
 	trusted    map[string]struct{}
 	known      map[string]struct{}
+	// tokenOrigins may call the token routes and send Authorization (token profile).
+	tokenOrigins map[string]struct{}
+	tokenPaths   map[string]struct{}
 }
 
 // New validates the options and builds the adapter.
@@ -61,10 +66,21 @@ func New(o Options) (*Auth, error) {
 		trusted[origin] = struct{}{}
 	}
 	trusted[origin(o.AppBaseURL)] = struct{}{}
+	tokenOrigins := map[string]struct{}{}
+	if o.Service.TokensEnabled() && o.Config.Authentication.Tokens != nil {
+		for _, allowed := range o.Config.Authentication.Tokens.AllowedBrowserOrigins {
+			tokenOrigins[allowed] = struct{}{}
+		}
+	}
+	tokenPaths := map[string]struct{}{}
+	for _, p := range []string{"/token", "/token/refresh", "/token/revoke"} {
+		tokenPaths[o.Config.HTTP.BasePath+p] = struct{}{}
+	}
 	return &Auth{
 		cfg: o.Config, service: o.Service, policies: o.Policies, clock: o.Clock, logger: o.Logger,
 		csrfSecret: o.CSRFSecret, csrfPrev: o.CSRFSecretPrevious,
 		trusted: trusted, known: auth.KnownPermissions(o.Config),
+		tokenOrigins: tokenOrigins, tokenPaths: tokenPaths,
 	}, nil
 }
 
@@ -143,6 +159,9 @@ func (a *Auth) Abort(c *gin.Context, err error) {
 	if ae.RetryAfterSeconds > 0 {
 		c.Header("Retry-After", fmt.Sprint(ae.RetryAfterSeconds))
 	}
+	if ae.Code == auth.Unauthenticated && viaBearer(c) {
+		c.Header("WWW-Authenticate", `Bearer error="invalid_token"`) // JWT-VERIFY-004
+	}
 	c.Header("Cache-Control", "no-store")
 	httpx.WriteError(c, auth.HTTPStatus[ae.Code], ae.Code, ae.Message, ae.Details)
 }
@@ -220,20 +239,31 @@ func (a *Auth) Middleware() []gin.HandlerFunc {
 
 func (a *Auth) cors(c *gin.Context) {
 	o, hasOrigin := header(c, "Origin")
-	trusted := false
+	trusted, bearerOrigin := false, false
 	if hasOrigin {
 		_, trusted = a.trusted[o]
+		// Origins allowed to send bearer tokens get Authorization, and only they (JWT-CSRF-002).
+		_, bearerOrigin = a.tokenOrigins[o]
 	}
-	if trusted {
+	if trusted || bearerOrigin {
 		// Explicit allow-list only, never reflection (SEC-CORS-001).
 		c.Header("Access-Control-Allow-Origin", o)
-		c.Header("Access-Control-Allow-Credentials", "true")
+		if trusted {
+			c.Header("Access-Control-Allow-Credentials", "true")
+		}
 	}
 	c.Writer.Header().Add("Vary", "Origin")
 	if _, preflight := header(c, "Access-Control-Request-Method"); c.Request.Method == http.MethodOptions && preflight {
-		if trusted {
+		if trusted || bearerOrigin {
+			headers := []string{"Content-Type"}
+			if trusted {
+				headers = append(headers, a.cfg.HTTP.CSRF.HeaderName)
+			}
+			if bearerOrigin {
+				headers = append(headers, "Authorization")
+			}
 			c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE")
-			c.Header("Access-Control-Allow-Headers", "Content-Type, "+a.cfg.HTTP.CSRF.HeaderName)
+			c.Header("Access-Control-Allow-Headers", strings.Join(headers, ", "))
 			c.Header("Access-Control-Max-Age", "600")
 		}
 		c.AbortWithStatus(http.StatusNoContent)
@@ -242,7 +272,34 @@ func (a *Auth) cors(c *gin.Context) {
 	c.Next()
 }
 
+// viaBearer reports whether the request authenticates with an Authorization header.
+func viaBearer(c *gin.Context) bool {
+	v, _ := c.Get(bearerKey)
+	return v == true
+}
+
 func (a *Auth) session(c *gin.Context) {
+	// With the token profile on, an Authorization header alone decides (JWT-AT-007/008); with it
+	// off, the header is ignored (JWT-SCOPE-001).
+	if a.service.TokensEnabled() {
+		authorization, present := header(c, "Authorization")
+		if bearer, ok := auth.BearerToken(authorization, present); ok {
+			c.Set(bearerKey, true)
+			c.Set(presentedKey, "")
+			if bearer != "" {
+				ctx, err := a.service.AuthenticateBearer(detached(c), bearer)
+				if err != nil {
+					a.Abort(c, err)
+					return
+				}
+				if ctx != nil {
+					c.Set(authKey, ctx)
+				}
+			}
+			c.Next()
+			return
+		}
+	}
 	token := ""
 	if cookie, err := c.Request.Cookie(a.cfg.Authentication.Sessions.Cookie.Name); err == nil {
 		token = cookie.Value
@@ -266,6 +323,16 @@ func (a *Auth) csrf(c *gin.Context) {
 	switch c.Request.Method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
 		c.Next() // SEC-CSRF-002: safe methods never change state
+		return
+	}
+	// A bearer token is not an ambient credential (JWT-CSRF-001). The token routes carry no
+	// credential at all and check browser origins themselves (JWT-LOGIN-005).
+	if _, tokenPath := a.tokenPaths[c.Request.URL.Path]; tokenPath {
+		c.Next()
+		return
+	}
+	if session := a.Context(c); session != nil && session.Transport == auth.TransportBearer {
+		c.Next()
 		return
 	}
 	csrf := a.cfg.HTTP.CSRF

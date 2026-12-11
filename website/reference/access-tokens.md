@@ -8,8 +8,8 @@ keywords: [JWT, access token, refresh token, bearer token, JWKS, ES256, mobile a
 
 Browsers use the session cookie, and the generated frontends never change that. Clients that aren't browsers (a mobile app, a desktop app, a command-line tool) can't hold an `HttpOnly` cookie well, and other services sometimes need to know who a user is without calling you. For those, SelfAuth has an optional **token profile**: short-lived JWT access tokens plus single-use refresh tokens. The rules are in [TOKEN_PROFILE.md](https://github.com/thetejasmagade/selfauth/blob/main/packages/spec/specs/TOKEN_PROFILE.md) and the reasoning in [ADR 0030](https://github.com/thetejasmagade/selfauth/blob/main/docs/adr/0030-jwt-access-token-profile.md).
 
-::: warning Express, Fastify and Next.js, for now
-The Express, Fastify and Next.js backends implement the token profile and pass its conformance cases on every database. Gin and Flask follow in later releases. Until then, leave `authentication.tokens` out of their configuration. `selfauth init` doesn't ask about tokens yet either: you turn the profile on by hand, as below.
+::: warning Express, Fastify, Next.js and Gin, for now
+The Express, Fastify, Next.js and Gin backends implement the token profile and pass its conformance cases on every database. Flask follows in a later release. Until then, leave `authentication.tokens` out of its configuration. `selfauth init` doesn't ask about tokens yet either: you turn the profile on by hand, as below.
 :::
 
 ## How it works
@@ -31,7 +31,7 @@ The key is a private JSON Web Key. This prints a new P-256 key for the default a
 node -e 'const { generateKeyPairSync } = require("node:crypto"); console.log(JSON.stringify(generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ format: "jwk" })))'
 ```
 
-Put it in `.env` (and in your production secrets), in single quotes:
+Put it in `.env` (and in your production secrets), in single quotes. Gin doesn't read `.env`: export the variable in your shell instead, as for [its other variables](./environment).
 
 ```bash
 SELFAUTH_TOKEN_SIGNING_KEY='{"kty":"EC","x":"…","y":"…","crv":"P-256","d":"…"}'

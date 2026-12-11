@@ -93,12 +93,12 @@
     {
       "path": "internal/app/app_test.go",
       "template": "gin:apps/playground-gin/internal/app/app_test.go",
-      "sha256": "b8be39a29587857700ec82e867b2720b3562c017641c9c04e538304c5ee4c280"
+      "sha256": "3c413a66efe4916cc1fd18aded49b344299c699f83896ebed49e464db5a83985"
     },
     {
       "path": "internal/app/wire.go",
       "template": "gin:apps/playground-gin/internal/app/wire.go",
-      "sha256": "cd0596d2e4af277d179e4036775a9f9bc4cf2e46217e5ab1428ae23120d2d850"
+      "sha256": "8c98d600f5f9ca7c3c6eaea48f1a031412b30ba9b83a1147f51f2a3d643d7f24"
     },
     {
       "path": "internal/auth/authz.go",
@@ -173,17 +173,32 @@
     {
       "path": "internal/auth/service.go",
       "template": "gin:apps/playground-gin/internal/auth/service.go",
-      "sha256": "30377bfbace952e1389b20c7281293f912ffe6b601dcf321400b2f2521f7673f"
+      "sha256": "21f7342d5057eec6a1d8ca48a295596b196053c76386bd15cc5b52d7115168f0"
     },
     {
       "path": "internal/auth/store.go",
       "template": "gin:apps/playground-gin/internal/auth/store.go",
-      "sha256": "e3bbc0bb148eb4a3072ce6c4f1461b1e6d287323a8423d40cec20cac5d580ea0"
+      "sha256": "7ac56a1f965030fb90198feffb9d1b3c2ac83baa22a24a4d43d6b205584dd361"
+    },
+    {
+      "path": "internal/auth/testdata/rsa-1024.jwk.json",
+      "template": "gin:apps/playground-gin/internal/auth/testdata/rsa-1024.jwk.json",
+      "sha256": "956269e2e60e329b1c80260d76984c742011effb8ce403e42282617633e20c88"
+    },
+    {
+      "path": "internal/auth/tokens.go",
+      "template": "gin:apps/playground-gin/internal/auth/tokens.go",
+      "sha256": "5201c1dd9900eae28b1148bc4fff18c35a23d2518ae16c51fe7c573c7f738017"
+    },
+    {
+      "path": "internal/auth/tokens_test.go",
+      "template": "gin:apps/playground-gin/internal/auth/tokens_test.go",
+      "sha256": "17df7acbb5644c1726732494c2bc732d87383372b41c207b754ba8d65393dbd2"
     },
     {
       "path": "internal/config/config.go",
       "template": "gin:apps/playground-gin/internal/config/config.go",
-      "sha256": "4736e9a32d9cb251821dcbd512568ec536bd4a448812b816b930a1f27ea0c542"
+      "sha256": "a2deaba384c5a8340049e332259ec9a0fa1a2598c97de45023a72cb55f7c0f57"
     },
     {
       "path": "internal/config/config_test.go",
@@ -193,7 +208,7 @@
     {
       "path": "internal/config/env.go",
       "template": "gin:apps/playground-gin/internal/config/env.go",
-      "sha256": "1500fb4bcf28d13a4c43ca4bf42db5341c47447254249b8fce028e2d059a32a0"
+      "sha256": "b3087e461a0fa2ec9e782017f0286a5471060225c92337342ebde8049fff501a"
     },
     {
       "path": "internal/config/testdata/default.json",
@@ -208,12 +223,12 @@
     {
       "path": "internal/ginauth/ginauth.go",
       "template": "gin:apps/playground-gin/internal/ginauth/ginauth.go",
-      "sha256": "b3bf7ca5264316254a08031a4aa2580a0c6b5b31263ed70a429a85301f742f10"
+      "sha256": "9355c20b8a9a0aa3e434f1bce6d9e332cdc002a98a53c4aa4082b62e359d705d"
     },
     {
       "path": "internal/ginauth/routes.go",
       "template": "gin:apps/playground-gin/internal/ginauth/routes.go",
-      "sha256": "d04f5f65d92d9ff133bca5d82da94969d10417ec861860f8ef5ec1cb46abd969"
+      "sha256": "1b55bebe983f4d288303cd1832a39d235740ef68d43bfa55718953c59bd7c5be"
     },
     {
       "path": "internal/httpx/httpx.go",
@@ -238,7 +253,7 @@
     {
       "path": "internal/store/memory/memory.go",
       "template": "gin:apps/playground-gin/internal/store/memory/memory.go",
-      "sha256": "1674a51dd418494c845d5e22d22a04ed5d0c23b590c05b1eef6820bb3687e7e9"
+      "sha256": "80a868502a1dc85d4112bbae793c4a59d9862649c09c7eff92e10038ea3f80e0"
     },
     {
       "path": "internal/store/memory/memory_test.go",
@@ -258,7 +273,7 @@
     {
       "path": "internal/store/postgres/postgres.go",
       "template": "gin:apps/playground-gin/internal/store/postgres/postgres.go",
-      "sha256": "a1022e65433765e4268d6452a4fb45431858878b9d94dba48e0e3f304a2c109c"
+      "sha256": "d7b84b27472a8ea786e0a869429d3de4f19749bb3aaad63c21dfca847a018939"
     },
     {
       "path": "internal/store/postgres/postgres_test.go",
@@ -288,7 +303,7 @@
     {
       "path": "internal/store/storetest/storetest.go",
       "template": "gin:apps/playground-gin/internal/store/storetest/storetest.go",
-      "sha256": "cc63eedd75e69f2ffc8c6b80dfe3a6b5f3d30cab24a73e84dcde745ee266b744"
+      "sha256": "3ff4ba02cd820baa7fd0dd26a9ad6e9ece7c11343040c280443b1350080460d2"
     },
     {
       "path": ".gitignore",

@@ -30,7 +30,7 @@ These are the choices the spec makes. Each is easy to change now and expensive l
 | 4 | Refresh-token rotation grace period | None: strictly single-use | Simplest correct rule. Mobile clients must save the new token before using it; the docs show how. A grace window can be added later without breaking clients. |
 | 5 | Roles in the token | Off by default, opt-in | Claims go stale and leak; the issuer never uses them anyway. |
 | 6 | Browser use of the token endpoint | Refused unless the origin is allowed | Keeps refresh tokens out of `localStorage` by default (ADR 0008's main worry). |
-| 7 | Libraries | `node:crypto` (TS), `go-jose/v4` (Go), `PyJWT[crypto]` (Python) | Node imports JWKs and signs ES256, EdDSA and RS256 natively, and the verification order is SelfAuth's own code in any case, so the TypeScript core adds no dependency (changed in PR 2; it was `jose`). The forged-token cases and a mutation test cover the verifier. Go and Python use maintained libraries with the algorithm pinned from the key. |
+| 7 | Libraries | `node:crypto` (TS), the Go standard library (Go), `PyJWT[crypto]` (Python) | Node imports JWKs and signs ES256, EdDSA and RS256 natively, and the verification order is SelfAuth's own code in any case, so the TypeScript core adds no dependency (changed in PR 2; it was `jose`). The Go core does the same with `crypto/*` (changed in PR 4; it was `go-jose/v4`). The forged-token cases and a mutation test cover the verifier. Python uses PyJWT with the algorithm pinned from the key. |
 | 8 | Key format | A private JWK in one environment variable | One line fits `.env` and every platform's secret store; PEM needs multi-line handling. |
 
 ## PR 0 — this proposal
@@ -136,9 +136,18 @@ Both reuse the core from PR 2; the work is the binding.
 
 Done when: both adapters claim `tokens` on every store.
 
-## PR 4 — Go (Gin)
+## PR 4 — Go (Gin) (done)
 
-- `internal/auth/tokens.go` with `github.com/go-jose/go-jose/v4`: the same key rules, verification
+Landed as outlined, with one change: like the TypeScript core in PR 2, `tokens.go` uses only the
+standard library (`crypto/ecdsa`, `crypto/ed25519`, `crypto/rsa`) instead of go-jose. The verifier
+is SelfAuth's own code in either case, and the forged-token cases, a random-edit test and the
+cross-language test (`apps/playground-gin/test/conformance/cross-language.test.ts`: each side
+verifies the other's tokens for ES256, EdDSA and RS256, and both publish the same JWKS) cover it.
+The migration already existed from PR 2. The Gin conformance harness gained `token-keys` and
+`rotate-key` control endpoints and the `refreshToken` storage view; the record claims `tokens` and
+passes all 119 cases on memory, PostgreSQL, MySQL, SQLite and MongoDB.
+
+- `internal/auth/tokens.go`: the same key rules, verification
   order and JWKS as the TypeScript core.
 - `internal/auth/service.go`: the same operations.
 - Stores: memory, `sqlstore` (PostgreSQL, MySQL, SQLite: `UPDATE … WHERE used_at IS NULL` and check
