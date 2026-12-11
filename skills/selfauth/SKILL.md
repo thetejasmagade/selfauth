@@ -76,6 +76,14 @@ from this skill's files, not from memory.
 9. **Don't weaken generated security code.** Leave `src/auth/**` (or
    `src/selfauth/auth/**`) alone unless the developer asks. Configure behaviour
    through `selfauth.config.ts`, which is validated against the spec's bounds.
+10. **Cookies for browsers, tokens only for other clients.** The generated
+    Vue, React and Next.js frontends use the session cookie: never switch a
+    browser app to bearer tokens or keep tokens in `localStorage`. Turn on the
+    token profile (`--tokens`) only when a native app (iOS, Android, desktop,
+    command line) or another service calls the API. Another service that
+    checks tokens itself must use the published keys and the checks on the
+    documentation's "Verify tokens in another service" page, and it accepts a
+    token until the token expires, even after sign-out.
 
 ## Workflow
 

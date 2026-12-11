@@ -80,6 +80,33 @@ redirects, token handling in the frontends, and generator path traversal.
 | Security review | This document, plus an independent audit before 1.0. |
 | Concurrency | Conformance cases fire parallel requests at one-time tokens and at the login and password-change limits. |
 
+## Token profile (2026-12)
+
+The JWT access-token profile ([TOKEN_PROFILE.md](../packages/spec/specs/TOKEN_PROFILE.md),
+[ADR 0030](adr/0030-jwt-access-token-profile.md)) is off by default. What was checked when it
+landed:
+
+- [x] Only the configured asymmetric algorithm is accepted; `none`, `HS256` with the public key,
+      a foreign key, a `kid` swap, `jwk`/`jku`/`crit` headers, a truncated signature and an
+      oversized token are refused (`CT-JWT-*`, on every backend and store).
+- [x] The server refuses to start with a signing key that is missing, unparsable, not a private
+      key, for another algorithm or too weak (JWT-KEY-002). `selfauth doctor` reports the same,
+      plus a previous key equal to the current one and an `http://` issuer in production.
+- [x] Refresh tokens are random, stored only as hashes, single use; reusing one ends the session
+      and records `auth.token.reuse_detected`. Parallel refreshes with one token: exactly one
+      succeeds, on every store.
+- [x] Token login refuses browser requests (an `Origin` header) unless the origin is listed in
+      `authentication.tokens.allowedBrowserOrigins` (JWT-LOGIN-005), so a web app keeps the cookie.
+- [x] Logs and audit events contain no token or key material (`inspectLogs`, `inspectEvents`).
+- [x] Tokens from each core verify with the other cores and with a stock `jose` verifier that
+      uses only the published keys.
+- [x] The agent skill never creates or writes `SELFAUTH_TOKEN_SIGNING_KEY`; `selfauth keys
+      generate` prints the key and writes nothing to disk.
+- [ ] Residual: a service that checks tokens on its own accepts one until it expires, even after
+      sign-out or a password change (JWT-EXT-002). Keep `accessTokenTtlSeconds` short.
+- [ ] Residual: a client that loses a rotated refresh token to a network error must sign in again
+      (no grace window).
+
 ## Residual risks and limits
 
 - **Self-assessed.** Sign-offs record what the project checked. They are not

@@ -28,11 +28,13 @@ export function createApp({ env, config, auth, logger, mount }: AppOptions): exp
   if (logger) {
     app.use((req, res, next) => {
       const started = performance.now();
+      // Read now: a router mounted on /auth or /api strips its prefix from req.path while it runs.
+      const path = req.path;
       res.on("finish", () => {
         // Path only: query strings and bodies are never logged (SEC-LOG-001).
         logger.log("info", "request", {
           method: req.method,
-          path: req.path,
+          path,
           status: res.statusCode,
           requestId: getRequestId(res),
           ip: req.ip,

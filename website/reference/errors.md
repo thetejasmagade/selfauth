@@ -53,6 +53,21 @@ Errors are never more specific than the table allows: there is no "user not foun
 
 The frontend client adds two codes of its own: `NETWORK_ERROR` when the request didn't complete, and `UNEXPECTED_RESPONSE` when the server's answer wasn't understood.
 
+## With access tokens
+
+The [token routes](./http#access-tokens) use the same envelope and codes. What to expect from each:
+
+| Situation | Answer | What the client should do |
+| --- | --- | --- |
+| `POST /auth/token` with a wrong password, an unverified or a suspended account | The same codes as `/auth/login` | As for login |
+| `POST /auth/token` from a browser (`Origin` or `Sec-Fetch-Site` sent) whose origin isn't in `tokens.allowedBrowserOrigins` | `403 CSRF_FAILED` | Use the session cookie in browsers |
+| An access token that is malformed, changed, expired, signed with an unknown key, or whose session has ended | `401 UNAUTHENTICATED` with `WWW-Authenticate: Bearer error="invalid_token"` | Refresh once, then sign in again |
+| `POST /auth/token/refresh` with a refresh token that is unknown, used, expired or revoked | `401 UNAUTHENTICATED`, the same for every cause. A used one also ends its session | Sign in again; never retry with the same token |
+| Too many refreshes from one address (`rateLimit.tokenRefresh`) | `429 RATE_LIMITED` with `Retry-After` | Wait, then retry |
+| Any token route while `tokens.enabled` is off | `404 NOT_FOUND` | Turn the profile on |
+
+`POST /auth/token/revoke` always answers `204`, so it can't be used to test whether a refresh token exists.
+
 ## Why some codes are vague
 
 Nobody should be able to tell whether an email has an account. The codes that could give that away are intentionally vague:

@@ -63,6 +63,20 @@ describe("playground app", async () => {
     expect(t.logs.lines.join("\n")).toContain("unhandled error");
     expect(t.logs.lines.join("\n")).not.toContain("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
   });
+
+  it("logs the full path of requests answered inside a mounted router", async () => {
+    const t = await buildTestApp();
+    await request(t.app)
+      .post("/auth/register")
+      .set("Content-Type", "application/json")
+      .set("X-SelfAuth-CSRF", "1")
+      .send({ email: "path@example.test", password: "correct horse battery staple" });
+    const paths = t.logs.lines
+      .map((l) => JSON.parse(l) as { message: string; path?: string })
+      .filter((l) => l.message === "request")
+      .map((l) => l.path);
+    expect(paths).toEqual(["/auth/register"]);
+  });
 });
 
 describe("loadEnv (SEC-SECRET-003)", () => {

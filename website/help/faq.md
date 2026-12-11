@@ -40,7 +40,7 @@ It's the currently recommended algorithm for storing passwords. It's slow and me
 
 ### Can I use JWTs instead of session cookies?
 
-Browsers always use the session cookie: SelfAuth keeps opaque server-side sessions, so a session can be revoked immediately (see [Concepts](/start/how-it-works)). For clients that aren't browsers, such as mobile apps, desktop apps and command-line tools, there is an optional token profile: short-lived JWT access tokens and single-use refresh tokens, each tied to a server-side session. Every backend implements it. See [Access tokens (JWT)](/reference/access-tokens).
+Browsers always use the session cookie: SelfAuth keeps opaque server-side sessions, so a session can be revoked immediately (see [Concepts](/start/how-it-works)). For clients that aren't browsers, such as mobile apps, desktop apps and command-line tools, there is an optional token profile: short-lived JWT access tokens and single-use refresh tokens, each tied to a server-side session. Every backend implements it, and `selfauth init --tokens` turns it on. Your backend's guide has a chapter on it ([Express](/express/tokens), [Fastify](/fastify/tokens), [Next.js](/next/tokens), [Gin](/gin/tokens), [Flask](/flask/tokens)), [Access tokens (JWT)](/reference/access-tokens) has the details, and [Verify tokens in another service](/reference/verify-tokens) shows how your other services can check them.
 
 ### Why does the server refuse to start in production?
 
