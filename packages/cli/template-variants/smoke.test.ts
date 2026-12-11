@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
 import { createApp } from "../src/app.ts";
@@ -26,6 +27,18 @@ let baseUrl = "";
 let close: () => Promise<void>;
 const mailer = new MemoryMailer();
 
+// The token profile (authentication.tokens), when it is on: a throwaway signing key for this run.
+const tokens = config.authentication.tokens?.enabled === true;
+function testSigningKey(algorithm: string): string {
+  const pair =
+    algorithm === "EdDSA"
+      ? generateKeyPairSync("ed25519")
+      : algorithm === "RS256"
+        ? generateKeyPairSync("rsa", { modulusLength: 2048 })
+        : generateKeyPairSync("ec", { namedCurve: "P-256" });
+  return JSON.stringify(pair.privateKey.export({ format: "jwk" }));
+}
+
 before(async () => {
   const store = new MemoryAuthStore();
   await syncRoles(store, config);
@@ -36,6 +49,7 @@ before(async () => {
     appBaseUrl: env.appBaseUrl,
     nodeEnv: "test",
     requestId: getRequestId,
+    ...(tokens ? { tokenSigningKey: testSigningKey(config.authentication.tokens!.algorithm) } : {}),
   });
   const server = createApp({
     env,
@@ -51,23 +65,36 @@ after(() => close());
 
 interface Reply {
   status: number;
-  body: { error?: { code?: string }; user?: { email?: string } } | null;
+  body: {
+    error?: { code?: string };
+    user?: { email?: string };
+    accessToken?: string;
+    refreshToken?: string;
+    sessions?: { kind?: string }[];
+  } | null;
   cookies: string[];
 }
 
 async function call(
   method: string,
   path: string,
-  options: { body?: unknown; cookie?: string; csrf?: boolean } = {},
+  options: { body?: unknown; cookie?: string; csrf?: boolean; bearer?: string } = {},
 ): Promise<Reply> {
   const response = await fetch(`${baseUrl}${path}`, {
     method,
     headers: {
       "Content-Type": "application/json",
-      // What a same-origin browser sends; `csrf: false` leaves out the protection header.
-      "Sec-Fetch-Site": "same-origin",
-      Origin: env.appBaseUrl.origin,
-      ...(options.csrf === false ? {} : { "X-SelfAuth-CSRF": "1" }),
+      // A mobile app or another service (bearer): no browser headers. Otherwise what a
+      // same-origin browser sends; `csrf: false` leaves out the protection header.
+      ...(options.bearer !== undefined
+        ? options.bearer
+          ? { Authorization: `Bearer ${options.bearer}` }
+          : {}
+        : {
+            "Sec-Fetch-Site": "same-origin",
+            Origin: env.appBaseUrl.origin,
+            ...(options.csrf === false ? {} : { "X-SelfAuth-CSRF": "1" }),
+          }),
       ...(options.cookie ? { Cookie: options.cookie } : {}),
     },
     ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
@@ -143,4 +170,49 @@ describe("authentication wiring", () => {
     assert.ok(logout.status < 300);
     assert.equal((await call("GET", "/auth/me", { cookie })).status, 401, "the session is revoked");
   });
+
+  // A mobile app or another service: token login, a bearer request, refresh (the used refresh
+  // token is refused and revokes the session), then revoke. Runs when authentication.tokens is on.
+  it(
+    "issues, refreshes and revokes access tokens",
+    { skip: tokens ? false : "the token profile is off (authentication.tokens)" },
+    async () => {
+      const credentials = { email: EMAIL, password: PASSWORD };
+      const pair = await call("POST", "/auth/token", { bearer: "", body: credentials });
+      assert.equal(pair.status, 200);
+      assert.ok(pair.body?.accessToken && pair.body.refreshToken);
+      assert.deepEqual(pair.cookies, [], "token login sets no cookie");
+
+      const me = await call("GET", "/auth/me", { bearer: pair.body.accessToken });
+      assert.equal(me.body?.user?.email, EMAIL);
+      const sessions = await call("GET", "/auth/sessions", { bearer: pair.body.accessToken });
+      assert.ok(sessions.body?.sessions?.some((s) => s.kind === "token"));
+      const browser = await call("POST", "/auth/token", { body: credentials });
+      assert.equal(browser.body?.error?.code, "CSRF_FAILED", "browsers keep the cookie");
+
+      const refreshed = await call("POST", "/auth/token/refresh", {
+        bearer: "",
+        body: { refreshToken: pair.body.refreshToken },
+      });
+      assert.equal(refreshed.status, 200);
+      const reused = await call("POST", "/auth/token/refresh", {
+        bearer: "",
+        body: { refreshToken: pair.body.refreshToken },
+      });
+      assert.equal(reused.status, 401, "a used refresh token is refused");
+      const afterReuse = await call("GET", "/auth/me", {
+        bearer: refreshed.body?.accessToken ?? "",
+      });
+      assert.equal(afterReuse.status, 401, "reuse revoked the session");
+
+      const second = await call("POST", "/auth/token", { bearer: "", body: credentials });
+      const revoke = await call("POST", "/auth/token/revoke", {
+        bearer: "",
+        body: { refreshToken: second.body?.refreshToken },
+      });
+      assert.equal(revoke.status, 204);
+      const revoked = await call("GET", "/auth/me", { bearer: second.body?.accessToken ?? "" });
+      assert.equal(revoked.status, 401, "revoke ended the session");
+    },
+  );
 });

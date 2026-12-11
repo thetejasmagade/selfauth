@@ -45,11 +45,20 @@ authoritative list.
 Say so and stop; never port the Express code or write an adapter.
 → [framework-support](framework-support.md)
 
-**Can I use OAuth, social login, magic links, passkeys, MFA or JWT access
-tokens?** Not generated. Sessions are opaque and server-side. The
-specification lists some of these as optional capabilities that no adapter
-builds yet. → [framework-support](framework-support.md),
+**Can I use OAuth, social login, magic links, passkeys or MFA?**
+Not generated. Sessions are opaque and server-side. The specification lists
+some of these as optional capabilities that no adapter builds yet.
+→ [framework-support](framework-support.md),
 [guides/conformance.md#known-limitations](guides/conformance.md#known-limitations)
+
+**Can mobile apps or other services use JWT access tokens?** Yes, with the
+optional token profile, on every backend: short-lived JWT access tokens
+(`Authorization: Bearer`), single-use refresh tokens with reuse detection, and a
+JWKS for other services. Browsers keep the cookie. Turn it on with
+`selfauth init --tokens` (or `add --tokens`), then create the signing key with
+`npx selfauth keys generate >> .env`; `selfauth doctor` checks the key. Never
+write the key into a file that is committed, and never invent one yourself.
+→ [guides/api/http.md](guides/api/http.md), [configuration](configuration.md)
 
 **How well tested is the Fastify backend?** All 90 conformance cases pass on it
 with both stores, and CI generates and exercises Fastify projects. It is

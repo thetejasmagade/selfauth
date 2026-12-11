@@ -27,11 +27,13 @@ expect() { # expect <label> <haystack> <needle>
   if [[ "$2" != *"$3"* ]]; then echo "FAIL $1: expected '$3' in: $2"; exit 1; fi
   echo "ok   $1"
 }
+# SMOKE_TOKENS=1: the token profile on (init --tokens, a signing key, the token round trip).
+source "$REPO/scripts/smoke-tokens.sh"
 
 step "selfauth init (flask, $DB, frontend: $FRONTEND)"
 node "$CLI" skill install "$APP" --agent claude > /dev/null
 expect "skill recommends init" "$(skill detect-project.ts "$APP")" "**Recommendation: init**"
-node "$CLI" init "$APP" --backend flask --database "$DB" --frontend "$FRONTEND" --permissions orders.view,orders.create --yes > /dev/null
+node "$CLI" init "$APP" --backend flask --database "$DB" --frontend "$FRONTEND" --permissions orders.view,orders.create "${TOKENS_FLAG[@]}" --yes > /dev/null
 cd "$APP"
 echo "generated $(find . -type f -not -path './.claude/*' | wc -l) files"
 if [[ "$FRONTEND" == "none" ]]; then
@@ -67,6 +69,12 @@ if [[ "$DB" != "memory" ]]; then
 fi
 
 step "selfauth doctor and validate"
+if [[ "${SMOKE_TOKENS:-}" == 1 ]]; then
+  expect_doctor_flags_missing_key
+  # The steps `init --tokens` prints: the server loads .env, so the key goes there.
+  cp .env.example .env
+  node "$CLI" keys generate >> .env
+fi
 node "$CLI" doctor
 node "$CLI" validate
 
@@ -97,8 +105,10 @@ expect "validate-auth passes" "$VALIDATION" "RESULT: PASS"
 expect "validate-auth ran pytest" "$VALIDATION" "PASS    backend: pytest"
 expect "skill reports SelfAuth installed" "$(skill detect-project.ts "$SERVER_DIR")" "**Recommendation: upgrade**"
 
+if [[ "${SMOKE_TOKENS:-}" == 1 ]]; then token_round_trip /api/hello "\"hello\":\"$EMAIL\""; fi
+
 step "CSRF and logout"
 expect "CSRF enforced" "$(curl -s -b jar -X POST "localhost:$PORT/auth/logout-all")" CSRF_FAILED
 expect logout "$(curl "${H[@]}" -o /dev/null -w '%{http_code}' -X POST "localhost:$PORT/auth/logout")" 204
 expect "signed out" "$(curl "${H[@]}" "localhost:$PORT/auth/me")" UNAUTHENTICATED
-echo -e "\nGenerated Flask project ($DB): all checks passed."
+echo -e "\nGenerated Flask project ($DB${SMOKE_TOKENS:+, tokens}): all checks passed."

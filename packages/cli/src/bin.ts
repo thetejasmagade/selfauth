@@ -6,6 +6,7 @@ import { db } from "./commands/db.js";
 import { detect } from "./commands/detect.js";
 import { doctor } from "./commands/doctor.js";
 import { init } from "./commands/init.js";
+import { keysGenerate } from "./commands/keys.js";
 import { list } from "./commands/list.js";
 import { skillInstall } from "./commands/skill.js";
 import { diffCommand, upgrade } from "./commands/upgrade.js";
@@ -50,6 +51,7 @@ program
   .option("--dry-run", "show the plan without writing anything")
   .option("--install", "run npm install after generating")
   .option("--module <path>", "Gin: the Go module path (default: the project name)")
+  .option("--tokens", "turn on JWT access tokens for mobile apps and other services")
   .action(async (dir: string | undefined, opts) => exit(await init(dir, opts)));
 
 program
@@ -65,6 +67,7 @@ program
   )
   .option("--permissions <list>", "comma-separated application permissions")
   .option("--app-base-url <url>", "frontend origin used in email links", "http://localhost:5173")
+  .option("--tokens", "turn on JWT access tokens for mobile apps and other services")
   .option("--allow-existing-auth", "continue even though other auth packages are installed")
   .option("-y, --yes", "non-interactive: accept the plan")
   .option("--dry-run", "show the plan without writing anything")
@@ -94,6 +97,16 @@ program
   .description("list supported integrations")
   .option("--json", "machine-readable output (for agents)")
   .action((opts) => exit(list(opts)));
+
+program
+  .command("keys")
+  .description("signing keys of the token profile")
+  .command("generate")
+  .description(
+    "print a new private signing key (a line for .env) and its public key; nothing is written",
+  )
+  .option("--algorithm <alg>", "ES256 | EdDSA | RS256 (default: ES256)", "ES256")
+  .action((opts: { algorithm: string }) => exit(keysGenerate(opts)));
 
 program
   .command("doctor [dir]")

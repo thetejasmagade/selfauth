@@ -1,7 +1,7 @@
 export { detectProject, type ProjectInfo } from "./detect.js";
 export { applyPlan, ConflictError, planInit, sha256, type PlannedFile } from "./plan.js";
 export { buildConfig, type InitAnswers } from "./render.js";
-export { diagnose, type DoctorReport } from "./commands/doctor.js";
+export { diagnose, tokenFindings, type DoctorReport } from "./commands/doctor.js";
 export { fileDrift, loadConfig, loadManifest } from "./project.js";
 export { stackFiles, templateSource } from "./templates.js";
 export {
@@ -36,3 +36,10 @@ export { runValidation, type ValidationReport } from "./commands/validate.js";
 export { INTEGRATIONS, PLANNED, type Integration } from "./commands/list.js";
 export { AGENT_SKILL_DIRS, planSkillInstall, skillFiles, skillRoot } from "./commands/skill.js";
 export { CLI_VERSION } from "./version.js";
+export {
+  checkSigningKey,
+  generateSigningKey,
+  jwkThumbprint,
+  TOKEN_ALGORITHMS,
+  type TokenAlgorithm,
+} from "./keys.js";

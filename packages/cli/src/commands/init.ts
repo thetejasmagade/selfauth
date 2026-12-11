@@ -37,6 +37,8 @@ export interface InitOptions {
   appBaseUrl?: string;
   /** Gin: the Go module path (default: the project name). */
   module?: string;
+  /** Turns on the token profile (JWT access tokens for mobile apps and other services). */
+  tokens?: boolean;
   yes?: boolean;
   dryRun?: boolean;
   install?: boolean;
@@ -92,6 +94,15 @@ function nextSay(line: string): void {
   say(line);
 }
 
+/** The step that creates the token profile's signing key, for `init --tokens`. */
+function keysStep(envFile: string | null): void {
+  nextSay(
+    envFile
+      ? `  npx selfauth keys generate >> ${envFile}   # the token signing key (SELFAUTH_TOKEN_SIGNING_KEY)`
+      : "  npx selfauth keys generate   # then export the SELFAUTH_TOKEN_SIGNING_KEY line it prints",
+  );
+}
+
 function flaskNextSteps(answers: InitAnswers, install: boolean): number {
   const database = hasDatabase(answers.database);
   const workspace = answers.frontend !== "none";
@@ -104,6 +115,7 @@ function flaskNextSteps(answers: InitAnswers, install: boolean): number {
       `  server/.venv/bin/pip install -r server/requirements.txt   # Windows: server\\.venv\\Scripts\\pip`,
     );
     nextSay(`  cp server/.env.example server/.env${database ? "   # set DATABASE_URL" : ""}`);
+    if (answers.tokens) keysStep("server/.env");
     if (database) nextSay("  npm run db:migrate && npm run db:seed   # read the migration first");
     nextSay(
       `  npm run dev               # Flask API and ${answers.frontend} app together; open ${answers.appBaseUrl}`,
@@ -114,6 +126,7 @@ function flaskNextSteps(answers: InitAnswers, install: boolean): number {
     );
     nextSay("  pip install -r requirements.txt");
     nextSay(`  cp .env.example .env${database ? "   # set DATABASE_URL" : ""}`);
+    if (answers.tokens) keysStep(".env");
     if (database) {
       nextSay(
         "  python -m app.cmd.migrate status && python -m app.cmd.migrate up   # read the migration first",
@@ -327,6 +340,14 @@ async function run(
           { validate: permissionsProblem },
         )
       : "");
+  const tokens =
+    options.tokens ??
+    (prompter
+      ? await prompter.confirm(
+          "Will mobile apps or other services call this API? (adds JWT access tokens)",
+          false,
+        )
+      : false);
   // A generated frontend has a known dev-server address; an API-only project needs yours.
   const appBaseUrl =
     options.appBaseUrl ??
@@ -370,6 +391,7 @@ async function run(
     frontend,
     permissions: parsePermissions(permissions),
     appBaseUrl,
+    ...(tokens ? { tokens: true } : {}),
   };
 
   let files;
@@ -407,6 +429,7 @@ async function run(
           `${dim("Backend ")}  ${bold(frameworkLabel)}`,
           `${dim("Database")}  ${bold(databaseLabel)}`,
           `${dim("Frontend")}  ${bold(frontend === "none" ? "none (API only)" : fullStackNext ? "next (same app)" : frontend)}`,
+          ...(tokens ? [`${dim("Tokens  ")}  ${bold("JWT access tokens on")}`] : []),
           `${dim("Files   ")}  ${bold(String(files.length))} ${dim(`in ${dir}`)}`,
         ],
         "Your project",
@@ -416,7 +439,7 @@ async function run(
     say();
   } else {
     say(
-      `\nPlan: create ${files.length} files (${frameworkLabel} + ${databaseLabel}${frontendLabel})`,
+      `\nPlan: create ${files.length} files (${frameworkLabel} + ${databaseLabel}${frontendLabel}${tokens ? ", access tokens on" : ""})`,
     );
     for (const f of files) say(`  + ${f.path}`);
   }
@@ -465,6 +488,7 @@ async function run(
       "  cp server/.env.example server/.env" +
         (hasDatabase(database) ? "   # set DATABASE_URL" : ""),
     );
+    if (tokens) keysStep("server/.env");
     if (hasDatabase(database)) {
       nextSay("  npm run db:migrate && npm run db:seed   # read the migration first");
     }
@@ -480,6 +504,7 @@ async function run(
     nextSay(
       `  export SELFAUTH_APP_BASE_URL=${answers.appBaseUrl}   # the server reads the environment, not .env`,
     );
+    if (tokens) keysStep(null);
     if (hasDatabase(database)) {
       nextSay("  export DATABASE_URL=...   # see .env.example");
       nextSay(
@@ -500,6 +525,7 @@ async function run(
     `  cp ${ws ? "server/.env.example server/.env" : ".env.example .env"}` +
       (hasDatabase(database) ? "   # set DATABASE_URL" : ""),
   );
+  if (tokens) keysStep(ws ? "server/.env" : ".env");
   if (hasDatabase(database)) {
     nextSay(
       database === "mongodb"

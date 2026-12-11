@@ -1,7 +1,7 @@
 ---
 title: selfauth init
 description: Create a new SelfAuth project. Every option of selfauth init with defaults, the interactive questions, examples for each backend, database and frontend, and the expected output.
-keywords: [selfauth init, create project, --backend, --database, --frontend, --permissions, --module, --dry-run, wizard]
+keywords: [selfauth init, create project, --backend, --database, --frontend, --permissions, --module, --tokens, --dry-run, wizard]
 ---
 
 # `selfauth init`
@@ -14,7 +14,7 @@ selfauth init [dir] [options]
 
 ## Interactive or not
 
-Run it with no options in a terminal and it asks you everything: the folder, backend, database, frontend permissions, the address of your frontend (API-only projects), the Go module path (Gin), and whether to run `npm install`. Use the arrow keys or type a number. If an answer is bad it tells you why and asks again. Ctrl-C cancels and writes nothing. Before writing anything it shows the list of files and asks you to confirm.
+Run it with no options in a terminal and it asks you everything: the folder, backend, database, frontend, permissions, whether mobile apps or other services will call the API (access tokens, default no), the address of your frontend (API-only projects), the Go module path (Gin), and whether to run `npm install`. Use the arrow keys or type a number. If an answer is bad it tells you why and asks again. Ctrl-C cancels and writes nothing. Before writing anything it shows the list of files and asks you to confirm.
 
 Each option below answers its question in advance, so you only get asked about what you left out. With `--yes`, or when there's no terminal (CI, scripts, agents), nothing is asked and the defaults fill in whatever you didn't give.
 
@@ -29,6 +29,7 @@ Each option below answers its question in advance, so you only get asked about w
 | `--permissions <list>` | comma-separated, such as `orders.view,orders.create` | none | Declares your application permissions in the configuration. They are not given to any role: see [Permissions and roles](/express/permissions) |
 | `--app-base-url <url>` | an `http` or `https` address | `http://localhost:5173` | Frontend address used in email links |
 | `--module <path>` | a Go module path, such as `github.com/you/my-api` | the project name | Gin only. Used in `go.mod` and all imports |
+| `--tokens` | – | asked (default no) in the wizard; off with `--yes` | Turns on [access tokens](/reference/access-tokens) for mobile apps and other services: writes `authentication.tokens` into the configuration (issuer `http://localhost:3000`, audience the project name) and a key placeholder into `.env.example`. Next steps then include [`selfauth keys generate`](./keys) |
 | `-y`, `--yes` | – | – | Do not ask; accept the plan |
 | `--dry-run` | – | – | Print the plan and write nothing |
 | `--install` | – | asked (default yes) in the wizard; no with `--yes` | Run `npm install` afterwards. Not used for Gin or Flask without a frontend |
@@ -60,6 +61,14 @@ A Go project:
 ```bash
 npx selfauth init my-api --backend gin --database postgresql --module github.com/you/my-api -y
 ```
+
+An API that mobile apps call with access tokens:
+
+```bash
+npx selfauth init my-api --backend flask --database postgresql --tokens -y
+```
+
+Next steps then include creating the signing key (`npx selfauth keys generate >> .env`). Before production, change `tokens.issuer` in the configuration to your API's `https://` address.
 
 To see the plan first:
 

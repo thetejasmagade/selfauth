@@ -27,6 +27,30 @@ export interface InitAnswers {
   permissions: string[];
   /** Origin the frontend is served from; email links point here. */
   appBaseUrl: string;
+  /** Turns on the token profile (JWT access tokens for clients that aren't browsers). */
+  tokens?: boolean;
+}
+
+/** Where every generated API listens in development: the token profile's default issuer. */
+export const DEV_API_URL = "http://localhost:3000";
+
+/**
+ * The `authentication.tokens` block `init --tokens` writes: the issuer is the API's development
+ * address (change it to the https:// address in production) and the audience the project name.
+ */
+export function tokensConfig(name: string) {
+  return { enabled: true, issuer: DEV_API_URL, audience: name };
+}
+
+/** The `.env.example` lines of the token profile. Placeholders only (SEC-SECRET-002). */
+export function tokenEnvLines(): string[] {
+  return [
+    "# Token profile: the private signing key, a JSON Web Key in single quotes (JWT-KEY-001).",
+    "# Required: `npx selfauth keys generate >> .env` adds one. A secret: never commit it.",
+    '# SELFAUTH_TOKEN_SIGNING_KEY=\'{"kty":"EC",…}\'',
+    "# During a key rotation, the previous key: it still verifies, never signs (JWT-KEY-003).",
+    "# SELFAUTH_TOKEN_SIGNING_KEY_PREVIOUS=",
+  ];
 }
 
 /** Resolved configuration written to src/config/selfauth.config.ts (validated by the spec schema). */
@@ -86,6 +110,7 @@ export function buildConfig(answers: InitAnswers): SelfAuthConfig {
       permissions,
       roles: { user: [], admin: [] },
     },
+    ...(answers.tokens ? { authentication: { tokens: tokensConfig(answers.name) } } : {}),
     // Next.js route handlers cannot see the connection, so the address comes from a proxy header.
     // A Next.js frontend forwards /auth and /api, so the other backends see it, not the visitor,
     // and read the visitor's address from X-Forwarded-For (src/proxy.ts sends exactly one entry).
@@ -330,6 +355,7 @@ function renderGoEnvExample(answers: InitAnswers): string {
     '# Only for http.csrf.mode "token": 32+ random bytes, base64url.',
     "# SELFAUTH_CSRF_SECRET=",
   ];
+  if (answers.tokens) lines.push(...tokenEnvLines());
   if (hasDatabase(answers.database)) {
     const info = DATABASE_INFO[answers.database];
     lines.push(`# ${info.label} connection.`, `DATABASE_URL=${info.urlExample}`);
@@ -357,6 +383,7 @@ export function renderEnvExample(answers: InitAnswers): string {
       "# HOST=0.0.0.0",
     );
   }
+  if (answers.tokens) lines.push(...tokenEnvLines());
   if (hasDatabase(answers.database)) {
     const info = DATABASE_INFO[answers.database];
     const tool = answers.database === "mongodb" ? "Mongoose" : "Prisma";

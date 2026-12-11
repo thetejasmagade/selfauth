@@ -66,8 +66,8 @@ from this skill's files, not from memory.
    `prisma migrate reset`, `prisma db push --accept-data-loss` or
    `prisma migrate dev` against a database you did not create.
 6. **Never expose secrets.** Don't print, log or commit `.env`, `DATABASE_URL`,
-   `SELFAUTH_CSRF_SECRET`, passwords or tokens, or paste them into files or
-   chat. Use `.env.example` for names only.
+   `SELFAUTH_CSRF_SECRET`, `SELFAUTH_TOKEN_SIGNING_KEY`, passwords or tokens,
+   or paste them into files or chat. Use `.env.example` for names only.
 7. **Never claim completion without passing validation.** "Done" requires
    `<skill>/scripts/validate-auth.ts` to print `RESULT: PASS`. Report every
    `SKIPPED` check as not verified.
@@ -157,6 +157,10 @@ Run the command with `--dry-run` first and show the developer:
   `.gitignore`, routes to protect;
 - the permissions you will declare (`--permissions orders.view,orders.create`),
   derived from their domain;
+- `--tokens` only when mobile apps or other services will call the API (JWT
+  access tokens; browsers keep the cookie). The developer then creates the
+  signing key with `npx selfauth keys generate >> .env`: never generate or
+  write that secret yourself;
 - what stays manual.
 
 Wait for approval. Then run it for real with `--yes`:

@@ -12,7 +12,55 @@ import {
   projectPath,
   readEnvFile,
 } from "../project.js";
+import {
+  checkSigningKey,
+  PREVIOUS_KEY_VAR,
+  SIGNING_KEY_VAR,
+  type TokenAlgorithm,
+} from "../keys.js";
 import { fail, info, ok, say, warn } from "./output.js";
+
+/**
+ * Checks of the token profile (JWT-KEY-002, JWT-AT-003): the signing key the server would refuse
+ * at start-up, a previous key equal to the current one, and an http:// issuer in production. The
+ * real environment wins over .env, as it does for the servers.
+ */
+export function tokenFindings(
+  tokens: { algorithm: TokenAlgorithm; issuer?: string | undefined },
+  dotenv: Record<string, string>,
+  environment: NodeJS.ProcessEnv = process.env,
+): { errors: string[]; notes: string[] } {
+  const errors: string[] = [];
+  const notes: string[] = [];
+  const read = (name: string) => environment[name] || dotenv[name] || undefined;
+  const current = read(SIGNING_KEY_VAR);
+  const previous = read(PREVIOUS_KEY_VAR);
+  let currentKid: string | undefined;
+  if (!current) {
+    errors.push(
+      `authentication.tokens is on but ${SIGNING_KEY_VAR} is not set (.env or the environment): the server refuses to start. \`npx selfauth keys generate\` prints one (JWT-KEY-002)`,
+    );
+  } else {
+    const checked = checkSigningKey(current, tokens.algorithm, SIGNING_KEY_VAR);
+    if (checked.key) currentKid = checked.key.kid;
+    else errors.push(checked.problem);
+  }
+  if (previous) {
+    const checked = checkSigningKey(previous, tokens.algorithm, PREVIOUS_KEY_VAR);
+    if (!checked.key) errors.push(checked.problem);
+    else if (checked.key.kid === currentKid)
+      errors.push(
+        `${PREVIOUS_KEY_VAR} is the same key as ${SIGNING_KEY_VAR}: during a rotation it holds the old key; otherwise remove it (JWT-KEY-003)`,
+      );
+  }
+  if (tokens.issuer?.startsWith("http://")) {
+    const production = [read("NODE_ENV"), read("APP_ENV")].includes("production");
+    (production ? errors : notes).push(
+      `authentication.tokens.issuer is ${tokens.issuer}: ${production ? "use your API's https:// address in production" : "fine for development; use your API's https:// address in production"}`,
+    );
+  }
+  return { errors, notes };
+}
 
 export interface DoctorReport {
   errors: string[];
@@ -83,6 +131,12 @@ export async function diagnose(dir: string): Promise<DoctorReport> {
       report.warnings.push(
         "in-memory store: data is lost on restart; use PostgreSQL, MySQL, SQLite or MongoDB in production",
       );
+    if (a.tokens?.enabled) {
+      const env = await readEnvFile(dir, ".env");
+      const tokens = tokenFindings(a.tokens, env);
+      report.errors.push(...tokens.errors);
+      report.notes.push(...tokens.notes);
+    }
     if (config.http.csrf.mode === "token") {
       const env = await readEnvFile(dir, ".env");
       if (!env["SELFAUTH_CSRF_SECRET"])

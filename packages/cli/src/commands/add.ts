@@ -25,6 +25,8 @@ export interface AddOptions {
   src?: string;
   permissions?: string;
   appBaseUrl?: string;
+  /** Turns on the token profile in the generated configuration. */
+  tokens?: boolean;
   allowExistingAuth?: boolean;
   yes?: boolean;
   dryRun?: boolean;
@@ -103,6 +105,7 @@ export async function add(dirArg: string | undefined, options: AddOptions): Prom
       .map((p) => p.trim())
       .filter(Boolean),
     appBaseUrl: options.appBaseUrl ?? "http://localhost:5173",
+    ...(options.tokens ? { tokens: true } : {}),
   };
   let files;
   try {
@@ -201,6 +204,11 @@ export async function add(dirArg: string | undefined, options: AddOptions): Prom
   say(
     `${step++}. Set SELFAUTH_APP_BASE_URL (your frontend's URL) in your environment; see ${root}/config/env.ts.`,
   );
+  if (options.tokens) {
+    say(
+      `${step++}. Access tokens are on: add the signing key to .env (\`npx selfauth keys generate >> .env\`), and set tokens.issuer to your API's address in ${root}/config/selfauth.config.ts.`,
+    );
+  }
   if (usesPrisma(database)) {
     say(`${step++}. Ignore the generated client: add "${root}/generated/" to .gitignore, then:`);
     say("     npx prisma generate && npx selfauth db plan && npx selfauth db migrate");

@@ -192,7 +192,7 @@
     {
       "path": "test/auth.smoke.test.ts",
       "template": "next:packages/cli/template-variants/smoke.next.test.ts",
-      "sha256": "5fe1fbf8d80069b10870f4297917d2e1360faafc4b6ee7fa3aa95152b544a5cc"
+      "sha256": "1c47b5aad0990d072495404542c9389283e6951c3cfd939ab804e87f0f6f8530"
     },
     {
       "path": "src/app/api/hello/route.ts",

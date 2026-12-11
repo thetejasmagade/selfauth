@@ -1,5 +1,5 @@
 import { DATABASE_INFO, hasDatabase } from "./templates.js";
-import { checkedBaseUrl, clientTree, isWorkspace } from "./render.js";
+import { checkedBaseUrl, clientTree, isWorkspace, tokenEnvLines } from "./render.js";
 import type { InitAnswers } from "./render.js";
 
 /** The Python libraries each database needs (the project installs only the one it uses). */
@@ -66,6 +66,7 @@ export function renderPythonEnvExample(answers: InitAnswers): string {
     '# Only for http.csrf.mode "token": 32+ random bytes, base64url.',
     "# SELFAUTH_CSRF_SECRET=",
   ];
+  if (answers.tokens) lines.push(...tokenEnvLines());
   if (hasDatabase(answers.database)) {
     const info = DATABASE_INFO[answers.database];
     lines.push(`# ${info.label} connection.`, `DATABASE_URL=${info.urlExample}`);

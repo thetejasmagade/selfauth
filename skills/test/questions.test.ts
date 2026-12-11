@@ -82,6 +82,11 @@ const SAMPLES: Sample[] = [
     facts: [/Not generated/i, /opaque/i],
   },
   {
+    ask: "Can my mobile app use JWT access tokens?",
+    entry: "JWT access tokens",
+    facts: [/selfauth init --tokens/, /selfauth keys generate/, /Browsers keep the cookie/],
+  },
+  {
     ask: "Can I run the in-memory store in production?",
     entry: "in-memory store",
     facts: [/No\./, /refuses to start/i],
