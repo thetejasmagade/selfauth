@@ -13,12 +13,12 @@ sign-off with evidence (`conformance/adapters/gin.json`).
 
 | Level | Needs | Cases |
 | --- | --- | --- |
-| Core compliant | all core cases pass; every automated check for core requirements (adapter, schema, migration tests) is signed off | 71 |
-| Authorization compliant | core, plus the authorization cases and the authorization checks | 18 |
+| Core compliant | all core cases pass; every automated check for core requirements (adapter, schema, migration tests) is signed off | 97 |
+| Authorization compliant | core, plus the authorization cases and the authorization checks | 21 |
 | Production-profile compliant | all cases, plus every review, documentation and static-analysis item signed off | 1 |
 
-The suite has 90 cases in total for this adapter.
-Optional capability `tokens`: not claimed, so its 29 cases do not apply.
+The suite has 119 cases in total for this adapter.
+Optional capability `tokens`: claimed, its 29 cases are included above.
 
 ## Result
 
@@ -149,6 +149,12 @@ Requirements proven by something other than a conformance case, and how.
 | CONF-FILE-003 | schema-test | Out-of-range TTLs, lengths and timeouts are rejected, not clamped. | `apps/playground-gin/internal/config/validate_test.go` |
 | CONF-FILE-004 | adapter-test | The store factory rejects a configuration naming a database this adapter does not implement (MySQL, SQLite, MongoDB), and the proxy setting refuses a hop count. | `apps/playground-gin/internal/store/store_test.go` |
 | CONF-FILE-005 | schema-test | Config validation rejects an unsupported major specVersion. | `apps/playground-gin/internal/config/validate_test.go` |
+| JWT-SCOPE-003 | code-review | The only token routes are /token, /token/refresh, /token/revoke and the JWKS, registered only while the profile is on; TokenLogin takes an email and password only. There is no client registration, consent, scope or ID-token code. | `apps/playground-gin/internal/ginauth/routes.go`, `apps/playground-gin/internal/auth/service.go` |
+| JWT-VERIFY-005 | code-review | AuthenticateBearer() keeps only sub and sid from the token and builds the context in sessionContext(), which reads roles and permissions from the store; the roles and permissions claims are only written, in issueTokenPair(). | `apps/playground-gin/internal/auth/service.go` |
+| JWT-EXT-001 | documentation | The guide verifies against the JWKS in TypeScript (jose), Go (go-jose v4) and Python (PyJWT), pinning ES256 and checking typ, iss, aud and exp. | `website/reference/access-tokens.md` |
+| JWT-EXT-002 | documentation | "What another service can't know" states that a revoked session's access token stays valid for other services until it expires, that role claims can be as old, and to call GET /auth/me instead. | `website/reference/access-tokens.md` |
+| JWT-KEY-001 | adapter-test | The keys come from SELFAUTH_TOKEN_SIGNING_KEY(_PREVIOUS) through LoadEnv; TestKeysComeFromTheEnvironmentOnly reads them from the environment and shows the configuration refuses a key field (unknown keys are rejected). | `apps/playground-gin/internal/auth/tokens_test.go`, `apps/playground-gin/internal/config/env.go` |
+| JWT-KEY-002 | adapter-test | NewAuth() refuses a missing, malformed or other-algorithm key with a TokenKeyError that does not repeat the key (TestTokenProfileRefusesMissingOrMismatchedKeys); LoadSigningKey() refuses a public-only, P-384-for-ES256 and 1024-bit RSA key (tokens_test.go), with the same messages as the TypeScript core. | `apps/playground-gin/internal/app/app_test.go`, `apps/playground-gin/internal/auth/tokens_test.go`, `apps/playground-gin/internal/auth/tokens.go` |
 
 ## Reproduce
 

@@ -50,10 +50,22 @@ const (
 	RevokedStateChanged    SessionRevokedReason = "state_changed"
 	RevokedAdmin           SessionRevokedReason = "admin"
 	RevokedRotated         SessionRevokedReason = "rotated"
+	RevokedTokenReuse      SessionRevokedReason = "token_reuse"
+)
+
+// SessionKind: token sessions are created by token login and never accepted as a cookie
+// (JWT-REFRESH-007).
+type SessionKind string
+
+const (
+	SessionCookie SessionKind = "cookie"
+	SessionToken  SessionKind = "token"
 )
 
 type SessionRecord struct {
-	ID                string
+	ID string
+	// Kind is "cookie" or "token"; stores read a missing value as "cookie".
+	Kind              SessionKind
 	TokenHash         string
 	UserID            string
 	CreatedAt         time.Time
@@ -65,6 +77,15 @@ type SessionRecord struct {
 	IPAddress         *string
 	UserAgent         *string
 	ReauthenticatedAt *time.Time
+}
+
+// RefreshTokenRecord is a single-use refresh token of a token session (TOKEN_PROFILE §6).
+type RefreshTokenRecord struct {
+	ID        string
+	SessionID string
+	TokenHash string
+	CreatedAt time.Time
+	UsedAt    *time.Time
 }
 
 type TokenKind string
@@ -128,6 +149,14 @@ type Store interface {
 	// keeping one (exceptSessionID "" keeps none), and returns the count.
 	RevokeUserSessions(ctx context.Context, userID string, reason SessionRevokedReason, at time.Time, exceptSessionID string) (int, error)
 	ListActiveSessions(ctx context.Context, userID string, now time.Time) ([]SessionRecord, error)
+
+	CreateRefreshToken(ctx context.Context, t RefreshTokenRecord) error
+	FindRefreshToken(ctx context.Context, tokenHash string) (*RefreshTokenRecord, error)
+	// ConsumeRefreshToken is an atomic conditional consume: it marks the token used only if
+	// it is unused (JWT-REFRESH-003).
+	ConsumeRefreshToken(ctx context.Context, id string, now time.Time) (bool, error)
+	// UseSessionRefreshTokens marks every unused refresh token of the session used.
+	UseSessionRefreshTokens(ctx context.Context, sessionID string, now time.Time) error
 
 	CreateToken(ctx context.Context, t TokenRecord) error
 	FindToken(ctx context.Context, kind TokenKind, tokenHash string) (*TokenRecord, error)

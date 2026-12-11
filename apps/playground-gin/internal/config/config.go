@@ -65,6 +65,37 @@ type RateLimits struct {
 	Register             RateLimitOperation `json:"register"`
 	PasswordResetRequest RateLimitOperation `json:"passwordResetRequest"`
 	VerificationResend   RateLimitOperation `json:"verificationResend"`
+	// TokenRefresh limits POST /auth/token/refresh (token profile); nil uses the defaults.
+	TokenRefresh *TokenRefreshLimit `json:"tokenRefresh,omitempty"`
+}
+
+// TokenRefreshLimit is the refresh rate limit; refresh has no account to count.
+type TokenRefreshLimit struct {
+	PerAddress RateLimitRule `json:"perAddress"`
+}
+
+// DefaultTokenRefreshRule applies when rateLimit.tokenRefresh is not configured.
+var DefaultTokenRefreshRule = RateLimitRule{Limit: 60, WindowSeconds: 60}
+
+// UnmarshalJSON fills the schema's defaults and rejects unknown keys.
+func (t *TokenRefreshLimit) UnmarshalJSON(data []byte) error {
+	type plain TokenRefreshLimit
+	v := plain{PerAddress: DefaultTokenRefreshRule}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&v); err != nil {
+		return fmt.Errorf("authentication.rateLimit.tokenRefresh: %w", err)
+	}
+	*t = TokenRefreshLimit(v)
+	return nil
+}
+
+// TokenRefreshRule is the configured refresh limit, or the default.
+func (r RateLimits) TokenRefreshRule() RateLimitRule {
+	if r.TokenRefresh == nil {
+		return DefaultTokenRefreshRule
+	}
+	return r.TokenRefresh.PerAddress
 }
 
 type Authentication struct {
@@ -83,6 +114,46 @@ type Authentication struct {
 	Password  Password   `json:"password"`
 	Sessions  Sessions   `json:"sessions"`
 	RateLimit RateLimits `json:"rateLimit"`
+	// Tokens is the optional token profile (TOKEN_PROFILE.md); nil means off.
+	Tokens *Tokens `json:"tokens,omitempty"`
+}
+
+// TokenClaims are the optional access token claims (JWT-AT-004).
+type TokenClaims struct {
+	Email bool `json:"email"`
+	Roles bool `json:"roles"`
+}
+
+// Tokens is the token profile configuration: JWT access tokens and refresh tokens for clients
+// that aren't browsers. The signing keys come from the environment, never from here (JWT-KEY-001).
+type Tokens struct {
+	Enabled               bool        `json:"enabled"`
+	Algorithm             string      `json:"algorithm"`
+	Issuer                string      `json:"issuer,omitempty"`
+	Audience              string      `json:"audience,omitempty"`
+	AccessTokenTTLSeconds int         `json:"accessTokenTtlSeconds"`
+	ClockSkewSeconds      int         `json:"clockSkewSeconds"`
+	Claims                TokenClaims `json:"claims"`
+	AllowedBrowserOrigins []string    `json:"allowedBrowserOrigins"`
+}
+
+// UnmarshalJSON fills the schema's defaults for keys the file leaves out, so a hand-written
+// block with only enabled, issuer and audience works, and still rejects unknown keys.
+func (t *Tokens) UnmarshalJSON(data []byte) error {
+	type plain Tokens
+	v := plain{Algorithm: "ES256", AccessTokenTTLSeconds: 300, ClockSkewSeconds: 30, AllowedBrowserOrigins: []string{}}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&v); err != nil {
+		return fmt.Errorf("authentication.tokens: %w", err)
+	}
+	*t = Tokens(v)
+	return nil
+}
+
+// TokensEnabled reports whether the token profile is on.
+func (c *Config) TokensEnabled() bool {
+	return c.Authentication.Tokens != nil && c.Authentication.Tokens.Enabled
 }
 
 type Authorization struct {
@@ -247,6 +318,36 @@ func (c *Config) Validate() error {
 		for scope, rule := range map[string]RateLimitRule{"perAccount": op.PerAccount, "perAddress": op.PerAddress} {
 			between("authentication.rateLimit."+name+"."+scope+".limit", rule.Limit, 1, 1_000_000)
 			between("authentication.rateLimit."+name+"."+scope+".windowSeconds", rule.WindowSeconds, 1, 86_400)
+		}
+	}
+
+	if r := a.RateLimit.TokenRefresh; r != nil {
+		between("authentication.rateLimit.tokenRefresh.perAddress.limit", r.PerAddress.Limit, 1, 1_000_000)
+		between("authentication.rateLimit.tokenRefresh.perAddress.windowSeconds", r.PerAddress.WindowSeconds, 1, 86_400)
+	}
+
+	if t := a.Tokens; t != nil {
+		oneOf("authentication.tokens.algorithm", t.Algorithm, "ES256", "EdDSA", "RS256")
+		between("authentication.tokens.accessTokenTtlSeconds", t.AccessTokenTTLSeconds, 60, 900)
+		between("authentication.tokens.clockSkewSeconds", t.ClockSkewSeconds, 0, 120)
+		if t.Issuer != "" {
+			if u, err := url.Parse(t.Issuer); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+				bad("authentication.tokens.issuer must be an absolute http(s) URL")
+			}
+		}
+		if len(t.Audience) > 256 {
+			bad("authentication.tokens.audience must be at most 256 characters")
+		}
+		if t.Enabled && t.Issuer == "" {
+			bad("authentication.tokens.issuer is required when tokens are enabled (JWT-AT-003)")
+		}
+		if t.Enabled && t.Audience == "" {
+			bad("authentication.tokens.audience is required when tokens are enabled (JWT-AT-003)")
+		}
+		for _, o := range t.AllowedBrowserOrigins {
+			if u, err := url.Parse(o); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || originOf(u) != o {
+				bad("authentication.tokens.allowedBrowserOrigins: %q must be an origin such as https://app.example.com (no path or trailing slash)", o)
+			}
 		}
 	}
 

@@ -30,6 +30,8 @@ var indexes = []index{
 	{sessionsC, "absoluteExpiresAt_1", bson.D{{Key: "absoluteExpiresAt", Value: 1}}, false, nil},
 	{tokensC, "kind_1_tokenHash_1", bson.D{{Key: "kind", Value: 1}, {Key: "tokenHash", Value: 1}}, true, nil},
 	{tokensC, "userId_1", bson.D{{Key: "userId", Value: 1}}, false, nil},
+	{refreshC, "tokenHash_1", bson.D{{Key: "tokenHash", Value: 1}}, true, nil},
+	{refreshC, "sessionId_1", bson.D{{Key: "sessionId", Value: 1}}, false, nil},
 	{eventsC, "occurredAt_1", bson.D{{Key: "occurredAt", Value: 1}}, false, nil},
 	{eventsC, "userId_1", bson.D{{Key: "userId", Value: 1}}, false, nil},
 }

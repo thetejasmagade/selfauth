@@ -290,14 +290,14 @@ func (s *Store) DeleteCredentials(ctx context.Context, userID string) error {
 
 // ── sessions ──
 
-const sessionColumns = `id, token_hash, user_id, created_at, last_seen_at, idle_expires_at, absolute_expires_at,
+const sessionColumns = `id, kind, token_hash, user_id, created_at, last_seen_at, idle_expires_at, absolute_expires_at,
 	revoked_at, revoked_reason, ip_address, user_agent, reauthenticated_at`
 
 func scanSession(row scanner) (*auth.SessionRecord, error) {
 	var x auth.SessionRecord
-	var reason *string
+	var reason, kind *string
 	var created, seen, idle, absolute, revoked, reauth nullTime
-	err := row.Scan(&x.ID, &x.TokenHash, &x.UserID, &created, &seen, &idle, &absolute, &revoked, &reason, &x.IPAddress, &x.UserAgent, &reauth)
+	err := row.Scan(&x.ID, &kind, &x.TokenHash, &x.UserID, &created, &seen, &idle, &absolute, &revoked, &reason, &x.IPAddress, &x.UserAgent, &reauth)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -306,6 +306,10 @@ func scanSession(row scanner) (*auth.SessionRecord, error) {
 	}
 	x.CreatedAt, x.LastSeenAt, x.IdleExpiresAt, x.AbsoluteExpiresAt = created.val(), seen.val(), idle.val(), absolute.val()
 	x.RevokedAt, x.ReauthenticatedAt = revoked.ptr(), reauth.ptr()
+	x.Kind = auth.SessionCookie // rows from before the token profile have no kind
+	if kind != nil && *kind != "" {
+		x.Kind = auth.SessionKind(*kind)
+	}
 	if reason != nil {
 		r := auth.SessionRevokedReason(*reason)
 		x.RevokedReason = &r
@@ -315,10 +319,10 @@ func scanSession(row scanner) (*auth.SessionRecord, error) {
 
 func (s *Store) CreateSession(ctx context.Context, x auth.SessionRecord) error {
 	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO auth_sessions (id, token_hash, user_id, created_at, last_seen_at, idle_expires_at, absolute_expires_at,
+		INSERT INTO auth_sessions (id, kind, token_hash, user_id, created_at, last_seen_at, idle_expires_at, absolute_expires_at,
 			revoked_at, revoked_reason, ip_address, user_agent, reauthenticated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)`,
-		x.ID, x.TokenHash, x.UserID, s.d.t(x.CreatedAt), s.d.t(x.LastSeenAt), s.d.t(x.IdleExpiresAt), s.d.t(x.AbsoluteExpiresAt),
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)`,
+		x.ID, sessionKind(x.Kind), x.TokenHash, x.UserID, s.d.t(x.CreatedAt), s.d.t(x.LastSeenAt), s.d.t(x.IdleExpiresAt), s.d.t(x.AbsoluteExpiresAt),
 		x.IPAddress, x.UserAgent, s.d.tp(x.ReauthenticatedAt))
 	return err
 }
@@ -373,6 +377,54 @@ func (s *Store) ListActiveSessions(ctx context.Context, userID string, now time.
 		out = append(out, *x)
 	}
 	return out, rows.Err()
+}
+
+func sessionKind(k auth.SessionKind) string {
+	if k == "" {
+		return string(auth.SessionCookie)
+	}
+	return string(k)
+}
+
+// ── refresh tokens (token profile) ──
+
+func (s *Store) CreateRefreshToken(ctx context.Context, t auth.RefreshTokenRecord) error {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO auth_refresh_tokens (id, session_id, token_hash, created_at, used_at) VALUES (?, ?, ?, ?, ?)`,
+		t.ID, t.SessionID, t.TokenHash, s.d.t(t.CreatedAt), s.d.tp(t.UsedAt))
+	return err
+}
+
+func (s *Store) FindRefreshToken(ctx context.Context, tokenHash string) (*auth.RefreshTokenRecord, error) {
+	var t auth.RefreshTokenRecord
+	var created, used nullTime
+	err := s.db.QueryRowContext(ctx, `
+		SELECT id, session_id, token_hash, created_at, used_at FROM auth_refresh_tokens WHERE token_hash = ?`, tokenHash).
+		Scan(&t.ID, &t.SessionID, &t.TokenHash, &created, &used)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	t.CreatedAt, t.UsedAt = created.val(), used.ptr()
+	return &t, nil
+}
+
+// ConsumeRefreshToken is a conditional update: of concurrent refreshes with one token exactly
+// one succeeds (JWT-REFRESH-003).
+func (s *Store) ConsumeRefreshToken(ctx context.Context, id string, now time.Time) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE auth_refresh_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL`, s.d.t(now), id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+func (s *Store) UseSessionRefreshTokens(ctx context.Context, sessionID string, now time.Time) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE auth_refresh_tokens SET used_at = ? WHERE session_id = ? AND used_at IS NULL`, s.d.t(now), sessionID)
+	return err
 }
 
 // ── one-time tokens (two tables, one logical contract) ──

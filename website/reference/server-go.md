@@ -22,7 +22,7 @@ router, err := app.NewRouter(app.Options{Config: cfg, Auth: a, Logger: logger, M
 }})
 ```
 
-`NewAuth` refuses unsafe production settings, meaning an insecure cookie or an app base URL that isn't `https`. `NewRouter` builds the Gin engine in a fixed order: request id and recovery, request logging, the JSON body limit, SelfAuth's CORS, session and CSRF middleware, `GET /health`, the `/auth` routes, your routes (`Mount`), and finally the 404 handler.
+`NewAuth` refuses unsafe production settings, meaning an insecure cookie or an app base URL that isn't `https`. With [the token profile](./access-tokens) on, it also refuses a missing or unusable `SELFAUTH_TOKEN_SIGNING_KEY` with an `*auth.TokenKeyError`. `NewRouter` builds the Gin engine in a fixed order: request id and recovery, request logging, the JSON body limit, SelfAuth's CORS, session and CSRF middleware, `GET /health`, the `/auth` routes, your routes (`Mount`), and finally the 404 handler.
 
 ## `*ginauth.Auth`
 
@@ -30,7 +30,7 @@ router, err := app.NewRouter(app.Options{Config: cfg, Auth: a, Logger: logger, M
 | --- | --- |
 | `Middleware() []gin.HandlerFunc` | CORS, session lookup and CSRF verification. Mounted for you by `NewRouter` |
 | `RegisterRoutes(group *gin.RouterGroup)` | Registers the `/auth` routes. Called by `NewRouter` |
-| `Context(c) *auth.Context` | The signed-in context, or `nil`. Has `UserID`, `Roles`, `Permissions` (through the embedded `Subject`), `User` and `Session` |
+| `Context(c) *auth.Context` | The signed-in context, or `nil`. Has `UserID`, `Roles`, `Permissions` (through the embedded `Subject`), `User`, `Session` and `Transport` (`auth.TransportCookie`, or `auth.TransportBearer` for an access token) |
 | `RequireAuth() gin.HandlerFunc` | Guard: `401 UNAUTHENTICATED` without a valid session |
 | `RequirePermission(p string) gin.HandlerFunc` | Guard: `401` without a session, `403 FORBIDDEN` without permission `p`. Panics when the route is defined if `p` is not declared in the configuration |
 | `AuthorizeResource(p string, resource func(c *gin.Context) (resourceType, id string)) gin.HandlerFunc` | Guard that runs the policy registered for the resource type. A denied resource answers `404 NOT_FOUND`; a type with no policy answers `403 FORBIDDEN` |

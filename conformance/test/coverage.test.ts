@@ -202,15 +202,13 @@ describe("optional capabilities", () => {
   });
 
   it("gives each adapter only the cases for capabilities its record claims", async () => {
-    // The TypeScript adapters claim the token profile (proposals/jwt-access-tokens/PLAN.md,
-    // PRs 2 and 3); Gin and Flask don't yet.
+    // Express, Fastify, Next.js and Gin claim the token profile (proposals/jwt-access-tokens/PLAN.md,
+    // PRs 2 to 4); Flask doesn't yet.
     const ids = (list: { id: string }[]) => list.map((c) => c.id);
-    for (const adapter of ["express", "fastify", "next"]) {
+    for (const adapter of ["express", "fastify", "next", "gin"]) {
       expect(ids(await loadCasesFor(adapter))).toEqual(ids([...core, ...token]));
     }
-    for (const adapter of ["gin", "flask"]) {
-      expect(ids(await loadCasesFor(adapter))).toEqual(ids(core));
-    }
+    expect(ids(await loadCasesFor("flask"))).toEqual(ids(core));
   });
 
   it("runs token cases like any other: the runner hands them to the driver", async () => {

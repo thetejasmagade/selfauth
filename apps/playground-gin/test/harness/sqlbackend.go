@@ -170,7 +170,7 @@ func (b *sqlBackend) inspect(ctx context.Context, entity string) ([]map[string]a
 	case "credential":
 		return b.query(ctx, `SELECT id, user_id, type, secret_hash, created_at, updated_at FROM auth_credentials ORDER BY created_at ASC`)
 	case "session":
-		return b.query(ctx, `SELECT id, token_hash, user_id, created_at, last_seen_at, idle_expires_at, absolute_expires_at,
+		return b.query(ctx, `SELECT id, COALESCE(kind, 'cookie') AS kind, token_hash, user_id, created_at, last_seen_at, idle_expires_at, absolute_expires_at,
 			revoked_at, revoked_reason, ip_address, user_agent, reauthenticated_at FROM auth_sessions ORDER BY created_at ASC`)
 	case "passwordResetToken":
 		return b.query(ctx, `SELECT id, user_id, token_hash, expires_at, used_at, invalidated_at, created_at
@@ -178,6 +178,8 @@ func (b *sqlBackend) inspect(ctx context.Context, entity string) ([]map[string]a
 	case "emailVerificationToken":
 		return b.query(ctx, `SELECT id, user_id, token_hash, email, expires_at, used_at, invalidated_at, created_at
 			FROM auth_email_verification_tokens ORDER BY created_at ASC`)
+	case "refreshToken":
+		return b.query(ctx, `SELECT id, session_id, token_hash, created_at, used_at FROM auth_refresh_tokens ORDER BY created_at ASC`)
 	}
 	return nil, fmt.Errorf("unknown entity %q", entity)
 }
