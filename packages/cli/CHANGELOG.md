@@ -1,5 +1,17 @@
 # @selfauth/cli
 
+## 0.23.0
+
+### Minor Changes
+
+- 4f9bb81: `selfauth init --tokens` (and a wizard question, "Will mobile apps or other services call this API?", default no) turns on the token profile in a new project on any backend: it writes `authentication.tokens` into the configuration (issuer `http://localhost:3000`, audience the project name) and a placeholder for `SELFAUTH_TOKEN_SIGNING_KEY` into `.env.example`. `selfauth add --tokens` does the same for an existing Express or Fastify project. The new `selfauth keys generate [--algorithm ES256|EdDSA|RS256]` prints a new private signing key as a `.env` line, with its public key and `kid` in a comment, and writes nothing to disk (`npx selfauth keys generate >> .env`). `selfauth doctor` now reports, when the profile is on, a signing key that is missing or that the server would refuse, a previous key equal to the current one, and an `http://` issuer in production. The generated Express, Fastify and Next.js tests run a token round trip when the profile is on.
+
+### Patch Changes
+
+- 8dcc6d7: Documentation for the token profile: a "Use tokens from a mobile app or another service" chapter in each backend guide, a "Verify tokens in another service" page with TypeScript, Go and Python examples, and token errors in the error reference. The agent skill gains a rule: cookies for browser apps, tokens only for native apps and other services. Generated Express projects now log the full path of requests answered inside the `/auth` and `/api` routers (it was logged without the prefix).
+- @selfauth/migration@0.23.0
+  - @selfauth/spec@0.23.0
+
 ## 0.22.0
 
 ### Minor Changes
