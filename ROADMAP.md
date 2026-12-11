@@ -196,6 +196,15 @@ databases (Phase 6 CLI).
   authorization level on every store; production-profile is not claimed.
 - ADR 0029.
 
+## JWT access tokens — done
+
+- Optional token profile for native apps and other services ([TOKEN_PROFILE.md](packages/spec/specs/TOKEN_PROFILE.md),
+  ADR 0030): short-lived signed access tokens (`Authorization: Bearer`), single-use refresh
+  tokens with reuse detection, a published key set, key rotation. Off by default.
+- On every backend (Express, Fastify, Next.js, Gin, Flask) and store; `CT-JWT-*` conformance cases.
+- `selfauth init --tokens`, `add --tokens`, `keys generate`, doctor checks; a guide chapter per
+  backend and a page on verifying tokens in another service.
+
 ## Next
 
 1. Maintainer: independent security review before 1.0 (docs/security-review.md, "Before 1.0").

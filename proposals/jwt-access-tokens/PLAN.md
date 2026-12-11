@@ -178,7 +178,7 @@ cases on memory, PostgreSQL, MySQL, SQLite and MongoDB.
 
 Done when: Flask claims `tokens` on every store.
 
-## PR 6 — CLI and generated projects (done)
+## PR 6 — CLI and generated projects (done, #91)
 
 Landed as outlined, with these changes. No dependency is added: the three cores already sign with
 `node:crypto`, the Go standard library and `cryptography` (decision 7), and the token code and its
@@ -211,7 +211,12 @@ their token tests. `scripts/smoke-tokens.sh` holds the round trip the four smoke
 
 Done when: a generated project on each backend passes its own tests with the profile on and off.
 
-## PR 7 — documentation, skill, release
+## PR 7 — documentation, skill, release (done)
+
+Landed as outlined. The verification examples were run against a generated server; the skill
+already carried the references, so it gained rule 10 (cookies for browsers, tokens only for other
+clients). Release is the usual changesets PR.
+
 
 - Website: a chapter in each backend guide ("Use tokens from a mobile app or another service"):
   turning it on, generating a key, the login, bearer and refresh flow with `curl`, storing refresh
