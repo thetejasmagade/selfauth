@@ -97,6 +97,15 @@ export function flaskDriver(
         return (await control("GET", instance("/logs"))) as string[];
       },
       lastListQueryFiltered: () => lastListFiltered,
+      async tokenKeys() {
+        return (await control("GET", instance("/token-keys"))) as {
+          current: Record<string, unknown>;
+          previous?: Record<string, unknown>;
+        };
+      },
+      async rotateSigningKey() {
+        await control("POST", instance("/rotate-key"), {});
+      },
       async close() {
         await control("DELETE", instance(""));
       },

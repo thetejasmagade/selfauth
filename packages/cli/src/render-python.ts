@@ -16,6 +16,8 @@ export function renderRequirements(answers: InitAnswers): string {
     "# What the server needs. Install with: pip install -r requirements.txt",
     "flask>=3.1,<4",
     "argon2-cffi>=23.1",
+    // Signs and verifies access tokens (the token profile); the JWT rules are SelfAuth's own.
+    "cryptography>=42",
     "waitress>=3.0",
     ...(driver ? [`${driver}`] : []),
     "",

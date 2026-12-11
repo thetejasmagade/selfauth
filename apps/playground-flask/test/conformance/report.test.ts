@@ -147,6 +147,7 @@ describe("docs/conformance-flask.md", () => {
     { name: "Python", range: ">=3.11", note: "tested on 3.12 in CI" },
     { name: "Flask", range: pin("flask"), note: "Flask 3.x" },
     { name: "psycopg", range: pin("psycopg\\[binary\\]"), note: "PostgreSQL store" },
+    { name: "cryptography", range: pin("cryptography"), note: "access token signatures" },
     { name: "PostgreSQL", range: "16", note: "tested in CI" },
     { name: "Node.js", range: ">=22.18", note: "only for the SelfAuth CLI" },
     { name: "Specification", range: record.specVersion },

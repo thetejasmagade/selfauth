@@ -117,6 +117,7 @@ describe("planInit --backend flask", () => {
       const requirements = text(await planInit(answers(database)), "requirements.txt");
       expect(requirements).toContain("flask");
       expect(requirements).toContain("argon2-cffi");
+      expect(requirements).toContain("cryptography"); // the token profile
       for (const driver of drivers)
         expect(requirements.includes(driver), `${database}: ${driver}`).toBe(
           wanted[database] !== null && wanted[database].startsWith(driver),

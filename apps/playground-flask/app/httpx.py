@@ -16,6 +16,10 @@ from .auth.errors import AuthError
 from .auth.logger import Logger
 
 
+# Set on `g` when the request authenticates with an Authorization header (the token profile).
+BEARER = "selfauth_bearer"
+
+
 def request_id() -> str:
     """Shared by responses, logs and security events (SEC-LOG-003)."""
     return getattr(g, "selfauth_request_id", "unknown")
@@ -115,6 +119,8 @@ def install(app: Flask, logger: Logger | None, body_limit_bytes: int) -> None:
         response = error_response(exc.code, exc.message, exc.details)
         if exc.retry_after_seconds > 0:
             response.headers["Retry-After"] = str(exc.retry_after_seconds)
+        if exc.code == errors.UNAUTHENTICATED and getattr(g, BEARER, False):
+            response.headers["WWW-Authenticate"] = 'Bearer error="invalid_token"'  # JWT-VERIFY-004
         response.headers["Cache-Control"] = "no-store"
         return response
 

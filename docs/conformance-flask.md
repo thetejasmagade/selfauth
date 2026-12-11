@@ -13,12 +13,12 @@ sign-off with evidence (`conformance/adapters/flask.json`).
 
 | Level | Needs | Cases |
 | --- | --- | --- |
-| Core compliant | all core cases pass; every automated check for core requirements (adapter, schema, migration tests) is signed off | 71 |
-| Authorization compliant | core, plus the authorization cases and the authorization checks | 18 |
+| Core compliant | all core cases pass; every automated check for core requirements (adapter, schema, migration tests) is signed off | 97 |
+| Authorization compliant | core, plus the authorization cases and the authorization checks | 21 |
 | Production-profile compliant | all cases, plus every review, documentation and static-analysis item signed off | 1 |
 
-The suite has 90 cases in total for this adapter.
-Optional capability `tokens`: not claimed, so its 29 cases do not apply.
+The suite has 119 cases in total for this adapter.
+Optional capability `tokens`: claimed, its 29 cases are included above.
 
 ## Result
 
@@ -58,6 +58,7 @@ Not supported yet: see [Known limitations](#known-limitations).
 | Python | `>=3.11` | tested on 3.12 in CI |
 | Flask | `>=3.1,<4` | Flask 3.x |
 | psycopg | `>=3.2` | PostgreSQL store |
+| cryptography | `>=42` | access token signatures |
 | PostgreSQL | `16` | tested in CI |
 | Node.js | `>=22.18` | only for the SelfAuth CLI |
 | Specification | `0.1` |  |
@@ -148,6 +149,12 @@ Requirements proven by something other than a conformance case, and how.
 | CONF-FILE-003 | schema-test | Out-of-range TTLs, lengths and timeouts are rejected, not clamped. | `apps/playground-flask/tests/test_config.py` |
 | CONF-FILE-004 | adapter-test | The store factory rejects a configuration naming a database this project does not have built in. | `apps/playground-flask/tests/test_hardening.py` |
 | CONF-FILE-005 | schema-test | Config validation rejects an unsupported major specVersion. | `apps/playground-flask/tests/test_config.py` |
+| JWT-SCOPE-003 | code-review | The only token routes are /token, /token/refresh, /token/revoke and the JWKS, registered only while the profile is on; token_login() takes an email and password only. There is no client registration, consent, scope or ID-token code. | `apps/playground-flask/app/flask_auth.py`, `apps/playground-flask/app/auth/service.py` |
+| JWT-VERIFY-005 | code-review | authenticate_bearer() keeps only sub and sid from the token and builds the context in _session_context(), which reads roles and permissions from the store; the roles and permissions claims are only written, in _issue_token_pair(). | `apps/playground-flask/app/auth/service.py` |
+| JWT-EXT-001 | documentation | The guide verifies against the JWKS in TypeScript (jose), Go (go-jose v4) and Python (PyJWT), pinning ES256 and checking typ, iss, aud and exp. | `website/reference/access-tokens.md` |
+| JWT-EXT-002 | documentation | "What another service can't know" states that a revoked session's access token stays valid for other services until it expires, that role claims can be as old, and to call GET /auth/me instead. | `website/reference/access-tokens.md` |
+| JWT-KEY-001 | adapter-test | The keys come from SELFAUTH_TOKEN_SIGNING_KEY(_PREVIOUS) through load_env(); test_keys_come_from_the_environment_only reads them from the environment and test_the_configuration_has_nowhere_to_put_a_key shows the configuration refuses a key field (unknown keys are rejected). | `apps/playground-flask/tests/test_tokens.py`, `apps/playground-flask/app/config.py` |
+| JWT-KEY-002 | adapter-test | build_auth() refuses a missing, malformed or other-algorithm key with a TokenKeyError that does not repeat the key (test_the_profile_refuses_to_start_without_a_usable_key); load_signing_key() refuses a public-only, P-384-for-ES256, mismatched and 1024-bit RSA key (test_tokens.py), with the same messages as the TypeScript core. | `apps/playground-flask/tests/test_token_routes.py`, `apps/playground-flask/tests/test_tokens.py`, `apps/playground-flask/app/auth/tokens.py` |
 
 ## Reproduce
 

@@ -821,6 +821,10 @@
           "target": "app/auth/store.py"
         },
         {
+          "source": "apps/playground-flask/app/auth/tokens.py",
+          "target": "app/auth/tokens.py"
+        },
+        {
           "source": "apps/playground-flask/app/cmd/__init__.py",
           "target": "app/cmd/__init__.py"
         },
@@ -981,8 +985,20 @@
           "target": "tests/test_store.py"
         },
         {
+          "source": "apps/playground-flask/tests/test_token_routes.py",
+          "target": "tests/test_token_routes.py"
+        },
+        {
+          "source": "apps/playground-flask/tests/test_tokens.py",
+          "target": "tests/test_tokens.py"
+        },
+        {
           "source": "apps/playground-flask/tests/testdata/default.json",
           "target": "tests/testdata/default.json"
+        },
+        {
+          "source": "apps/playground-flask/tests/testdata/rsa-1024.jwk.json",
+          "target": "tests/testdata/rsa-1024.jwk.json"
         }
       ],
       "dependencies": [],

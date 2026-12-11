@@ -87,13 +87,21 @@ class MemoryBackend:
             if entity == "session":
                 return [
                     {
-                        "id": s.id, "tokenHash": s.token_hash, "userId": s.user_id, "createdAt": iso(s.created_at),
+                        "id": s.id, "kind": s.kind, "tokenHash": s.token_hash, "userId": s.user_id, "createdAt": iso(s.created_at),
                         "lastSeenAt": iso(s.last_seen_at), "idleExpiresAt": iso(s.idle_expires_at),
                         "absoluteExpiresAt": iso(s.absolute_expires_at), "revokedAt": iso_or_none(s.revoked_at),
                         "revokedReason": s.revoked_reason, "ipAddress": s.ip_address, "userAgent": s.user_agent,
                         "reauthenticatedAt": iso_or_none(s.reauthenticated_at),
                     }
                     for s in mem.sessions.values()
+                ]
+            if entity == "refreshToken":
+                return [
+                    {
+                        "id": t.id, "sessionId": t.session_id, "tokenHash": t.token_hash,
+                        "createdAt": iso(t.created_at), "usedAt": iso_or_none(t.used_at),
+                    }
+                    for t in mem.refresh_tokens.values()
                 ]
             if entity in ("passwordResetToken", "emailVerificationToken"):
                 kind = "emailVerification" if entity == "emailVerificationToken" else "passwordReset"

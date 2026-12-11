@@ -17,13 +17,13 @@ auth = build_auth(config, env, stores.store, mailer, stores.rate_limit_store, lo
 app = create_app(config, auth, mount=lambda a, au: routes.register(a, au, stores.db))
 ```
 
-`build_auth` refuses unsafe production settings, meaning an insecure cookie or an app base URL that isn't `https`. `create_app` builds the Flask app: request ids and logging, the JSON body limit, SelfAuth's CORS, session and CSRF hooks (in that order), `GET /health`, the `/auth` routes, and then your routes (`mount`). Errors, including `404` and `405`, use the standard envelope.
+`build_auth` refuses unsafe production settings, meaning an insecure cookie or an app base URL that isn't `https`. With [the token profile](./access-tokens) on, it also refuses a missing or unusable `SELFAUTH_TOKEN_SIGNING_KEY` with a `TokenKeyError` (from `app/auth/tokens.py`). `create_app` builds the Flask app: request ids and logging, the JSON body limit, SelfAuth's CORS, session and CSRF hooks (in that order), `GET /health`, the `/auth` routes, and then your routes (`mount`). Errors, including `404` and `405`, use the standard envelope.
 
 ## `Auth` (`app/flask_auth.py`)
 
 | Name | What it does |
 | --- | --- |
-| `auth.context()` | The signed-in context, or `None`. Has `user_id`, `roles`, `subject` (with `permissions` and `has(permission)`), `user` and `session` |
+| `auth.context()` | The signed-in context, or `None`. Has `user_id`, `roles`, `subject` (with `permissions` and `has(permission)`), `user`, `session` and `transport` (`"cookie"`, or `"bearer"` for an access token) |
 | `@auth.require_auth` | Guard: `401 UNAUTHENTICATED` without a valid session. Put it below the route decorator |
 | `@auth.require_permission("x.y")` | Guard: `401` without a session, `403 FORBIDDEN` without the permission. Raises when the route is defined if the permission is not declared in the configuration |
 | `@auth.authorize_resource(permission, resource_type, resource_id="id")` | Guard that runs the policy registered for the resource type. `resource_type` is a name or a function of the route's arguments; `resource_id` is the name of the URL parameter (or a function). A denied resource answers `404 NOT_FOUND`; a type with no policy answers `403` |
