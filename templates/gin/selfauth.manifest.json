@@ -303,7 +303,7 @@
     {
       "path": "internal/store/storetest/storetest.go",
       "template": "gin:apps/playground-gin/internal/store/storetest/storetest.go",
-      "sha256": "085d10aa424d200a88004a482e79b7ea8f9a2b6c8e0050b1104271532a6a7aa3"
+      "sha256": "3ff4ba02cd820baa7fd0dd26a9ad6e9ece7c11343040c280443b1350080460d2"
     },
     {
       "path": ".gitignore",

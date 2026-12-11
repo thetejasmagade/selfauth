@@ -171,6 +171,7 @@ func Run(t *testing.T, newStore func(t *testing.T) auth.Store) {
 	t.Run("session kinds (JWT-REFRESH-007)", func(t *testing.T) {
 		s := fresh(t)
 		u, _ := s.CreateUser(ctx, user("a@b.co"), "h", []string{"user"})
+		want := map[string]auth.SessionKind{}
 		for _, kind := range []auth.SessionKind{"", auth.SessionCookie, auth.SessionToken} {
 			x := auth.SessionRecord{
 				ID: auth.NewID(), Kind: kind, TokenHash: hashOf("kind" + string(kind)), UserID: u.ID, CreatedAt: now,
@@ -179,17 +180,24 @@ func Run(t *testing.T, newStore func(t *testing.T) auth.Store) {
 			if err := s.CreateSession(ctx, x); err != nil {
 				t.Fatal(err)
 			}
-			want := kind
-			if want == "" {
-				want = auth.SessionCookie
+			expected := kind
+			if expected == "" {
+				expected = auth.SessionCookie
 			}
-			if got, _ := s.FindSessionByID(ctx, x.ID); got == nil || got.Kind != want {
-				t.Fatalf("kind %q read back as %+v, want %q", kind, got, want)
+			want[x.ID] = expected
+			if got, _ := s.FindSessionByID(ctx, x.ID); got == nil || got.Kind != expected {
+				t.Fatalf("kind %q read back as %+v, want %q", kind, got, expected)
 			}
 		}
+		// The sessions share a creation time, so the list order between them is not defined.
 		list, _ := s.ListActiveSessions(ctx, u.ID, now)
-		if len(list) != 3 || list[2].Kind != auth.SessionToken {
-			t.Fatalf("listed sessions must carry their kind: %+v", list)
+		if len(list) != 3 {
+			t.Fatalf("listed %d sessions, want 3", len(list))
+		}
+		for _, x := range list {
+			if x.Kind != want[x.ID] {
+				t.Fatalf("listed session %s has kind %q, want %q", x.ID, x.Kind, want[x.ID])
+			}
 		}
 	})
 
