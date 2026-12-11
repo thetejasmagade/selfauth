@@ -17,7 +17,8 @@ from .auth.clock import Clock
 from .auth.crypto import hmac_sha256, safe_equal
 from .auth.errors import AuthError, fail
 from .auth.logger import Logger
-from .auth.service import Context, IssuedSession, RequestContext, Service
+from .auth.service import TRANSPORT_BEARER, Context, IssuedSession, RequestContext, Service
+from .auth.tokens import bearer_token
 from .config import Config, origin_of
 
 _CONTEXT = "selfauth_context"
@@ -57,12 +58,21 @@ class Auth:
         self._trusted = {*config.http.trusted_origins, origin_of(app_base_url)}
         self._known = known_permissions(config)
         self._proxies = _TrustedProxies(config.http.trust_proxy)
+        tokens = config.authentication.tokens
+        # Origins that may call the token routes and send Authorization (token profile).
+        self._token_origins = set(tokens.allowed_browser_origins) if service.tokens_enabled and tokens else set()
+        base = config.http.base_path.rstrip("/")
+        self._token_paths = {base + p for p in ("/token", "/token/refresh", "/token/revoke")}
 
     # ── the current request ──
 
     def context(self) -> Context | None:
         """The validated session context of the current request, or None."""
         return getattr(g, _CONTEXT, None)
+
+    def via_bearer(self) -> bool:
+        """Whether the current request authenticates with an Authorization header."""
+        return bool(getattr(g, httpx.BEARER, False))
 
     def _request_context(self) -> RequestContext:
         return RequestContext(
@@ -133,25 +143,48 @@ class Auth:
     def _cors_headers(self, response: Response) -> Response:
         origin = request.headers.get("Origin")
         trusted = origin is not None and origin in self._trusted
-        if trusted:
+        # Origins allowed to send bearer tokens get Authorization, and only they (JWT-CSRF-002).
+        bearer_origin = origin is not None and origin in self._token_origins
+        if trusted or bearer_origin:
             # An explicit allow-list only, never reflection (SEC-CORS-001).
             response.headers["Access-Control-Allow-Origin"] = origin
-            response.headers["Access-Control-Allow-Credentials"] = "true"
+            if trusted:
+                response.headers["Access-Control-Allow-Credentials"] = "true"
         response.headers.add("Vary", "Origin")
-        if trusted and request.method == "OPTIONS" and request.headers.get("Access-Control-Request-Method") is not None:
+        preflight = request.method == "OPTIONS" and request.headers.get("Access-Control-Request-Method") is not None
+        if (trusted or bearer_origin) and preflight:
+            headers = ["Content-Type"]
+            if trusted:
+                headers.append(self.config.http.csrf.header_name)
+            if bearer_origin:
+                headers.append("Authorization")
             response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE"
-            response.headers["Access-Control-Allow-Headers"] = "Content-Type, " + self.config.http.csrf.header_name
+            response.headers["Access-Control-Allow-Headers"] = ", ".join(headers)
             response.headers["Access-Control-Max-Age"] = "600"
         return response
 
     def _auth_headers(self, response: Response) -> Response:
         base = self.config.http.base_path.rstrip("/")
         if request.path == base or request.path.startswith(base + "/"):
-            response.headers["Cache-Control"] = "no-store"  # AUTHN-ME-003, SEC-HTTP-001
+            # The public key set is the one cacheable response (JWT-KEY-004); its route sets it.
+            jwks = request.path == base + "/.well-known/jwks.json" and response.status_code == 200
+            if not jwks:
+                response.headers["Cache-Control"] = "no-store"  # AUTHN-ME-003, SEC-HTTP-001
             response.headers["Referrer-Policy"] = "no-referrer"
         return response
 
     def _session(self) -> None:
+        # With the token profile on, an Authorization header alone decides (JWT-AT-007/008); with it
+        # off, the header is ignored (JWT-SCOPE-001).
+        if self.service.tokens_enabled:
+            bearer = bearer_token(request.headers.get("Authorization"))
+            if bearer is not None:
+                setattr(g, httpx.BEARER, True)
+                setattr(g, _PRESENTED, "")
+                context = self.service.authenticate_bearer(bearer) if bearer else None
+                if context is not None:
+                    setattr(g, _CONTEXT, context)
+                return
         name = self.config.authentication.sessions.cookie.name
         token = unquote(request.cookies.get(name, ""))
         setattr(g, _PRESENTED, token)
@@ -162,6 +195,13 @@ class Auth:
     def _csrf(self) -> None:
         if request.method in ("GET", "HEAD", "OPTIONS"):
             return  # SEC-CSRF-002: safe methods never change state
+        # A bearer token is not an ambient credential (JWT-CSRF-001). The token routes carry no
+        # credential at all and check browser origins themselves (JWT-LOGIN-005).
+        if request.path in self._token_paths:
+            return
+        current = self.context()
+        if current is not None and current.transport == TRANSPORT_BEARER:
+            return
         csrf = self.config.http.csrf
         fetch_site = request.headers.get("Sec-Fetch-Site", "")
         origin = request.headers.get("Origin")
@@ -181,6 +221,15 @@ class Auth:
             return
         self.service.csrf_rejected(self._request_context())
         raise AuthError(errors.CSRF_FAILED, "Request origin could not be verified.")
+
+    def _token_route(self) -> None:
+        """Refuses browsers unless their origin is allowed (JWT-LOGIN-005)."""
+        origin = request.headers.get("Origin")
+        fetch_site = request.headers.get("Sec-Fetch-Site")
+        browser = origin is not None or (fetch_site is not None and fetch_site != "none")
+        if browser and not (origin is not None and origin in self._token_origins):
+            self.service.csrf_rejected(self._request_context())
+            raise AuthError(errors.CSRF_FAILED, "Request origin could not be verified.")
 
     # ── guards ──
 
@@ -276,6 +325,31 @@ class Auth:
         def no_content() -> Response:
             return Response(status=204)
 
+        # Token profile routes exist only when it is on; otherwise they are NOT_FOUND (JWT-SCOPE-001).
+        if svc.tokens_enabled:
+
+            @bp.post("/token")
+            def token_login() -> Response:
+                self._token_route()
+                return jsonify(svc.token_login(httpx.body(), self._request_context()))
+
+            @bp.post("/token/refresh")
+            def token_refresh() -> Response:
+                self._token_route()
+                return jsonify(svc.refresh(httpx.body(), self._request_context()).to_json())
+
+            @bp.post("/token/revoke")
+            def token_revoke() -> Response:
+                self._token_route()
+                svc.revoke_token(httpx.body(), self._request_context())
+                return no_content()
+
+            @bp.get("/.well-known/jwks.json")
+            def jwks() -> Response:
+                response = jsonify(svc.jwks())
+                response.headers["Cache-Control"] = "public, max-age=300"  # JWT-KEY-004
+                return response
+
         @bp.post("/register")
         def register() -> Response:
             result = svc.register(httpx.body(), self._request_context())
@@ -297,6 +371,12 @@ class Auth:
 
         @bp.post("/logout")
         def logout() -> Response:
+            if self.via_bearer():
+                # Bearer logout revokes the token's session and leaves cookies alone (JWT-OPS-002).
+                current = self.context()
+                if current is not None:
+                    svc.logout_session(current, self._request_context())
+                return no_content()
             svc.logout(getattr(g, _PRESENTED, ""), self._request_context())
             response = no_content()
             self._clear_session_cookie(response)
@@ -306,12 +386,15 @@ class Auth:
         def logout_all() -> Response:
             svc.logout_all(session(), self._request_context())
             response = no_content()
-            self._clear_session_cookie(response)
+            if not self.via_bearer():
+                self._clear_session_cookie(response)
             return response
 
         @bp.get("/me")
         def me() -> Response:
             context = session()
+            if context.transport == TRANSPORT_BEARER:
+                return jsonify(svc.current_user(context))  # no CSRF token without a cookie
             return jsonify(self._with_csrf(svc.current_user(context), context.session.id))
 
         @bp.get("/sessions")
@@ -337,7 +420,12 @@ class Auth:
 
         @bp.post("/password/change")
         def password_change() -> Response:
-            issued = svc.change_password(session(), httpx.body(), self._request_context())
+            context = session()
+            if context.transport == TRANSPORT_BEARER:
+                # Bearer: the session stays and a new token pair replaces the old one (JWT-OPS-003).
+                pair = svc.change_password_with_token(context, httpx.body(), self._request_context())
+                return jsonify({"status": "changed", **pair.to_json()})
+            issued = svc.change_password(context, httpx.body(), self._request_context())
             response = jsonify(self._with_csrf({"status": "changed"}, issued.session.id))
             self._set_session_cookie(response, issued)
             return response
@@ -358,7 +446,8 @@ class Auth:
         def account_delete() -> Response:
             svc.delete_account(session(), httpx.body(), self._request_context())
             response = no_content()
-            self._clear_session_cookie(response)
+            if not self.via_bearer():
+                self._clear_session_cookie(response)
             return response
 
         @bp.post("/admin/users/<user_id>/state")

@@ -21,6 +21,11 @@ REVOKED_PASSWORD_RESET = "password_reset"
 REVOKED_STATE_CHANGED = "state_changed"
 REVOKED_ADMIN = "admin"
 REVOKED_ROTATED = "rotated"
+# A refresh token was presented twice (token profile, JWT-REFRESH-004).
+REVOKED_TOKEN_REUSE = "token_reuse"
+
+# How a session's client authenticates: the cookie, or bearer access tokens (token profile).
+SESSION_COOKIE, SESSION_TOKEN = "cookie", "token"
 
 # One-time token kinds.
 TOKEN_PASSWORD_RESET = "passwordReset"
@@ -66,6 +71,19 @@ class SessionRecord:
     ip_address: str | None = None
     user_agent: str | None = None
     reauthenticated_at: datetime | None = None
+    # SESSION_COOKIE or SESSION_TOKEN; a stored session without one is a cookie session.
+    kind: str = SESSION_COOKIE
+
+
+@dataclass
+class RefreshTokenRecord:
+    """A refresh token of a token session (JWT-REFRESH-001). Only its digest is stored."""
+
+    id: str
+    session_id: str
+    token_hash: str
+    created_at: datetime
+    used_at: datetime | None = None
 
 
 @dataclass
@@ -187,3 +205,20 @@ class Store(ABC):
     @abstractmethod
     def record_event(self, event: EventRecord) -> None:
         """Append-only (SEC-AUDIT-004)."""
+
+    # ── token profile ──
+
+    @abstractmethod
+    def create_refresh_token(self, token: RefreshTokenRecord) -> None: ...
+
+    @abstractmethod
+    def find_refresh_token(self, token_hash: str) -> RefreshTokenRecord | None: ...
+
+    @abstractmethod
+    def consume_refresh_token(self, token_id: str, at: datetime) -> bool:
+        """An atomic conditional consume: succeeds only if the refresh token is unused, so of
+        concurrent refreshes with one token exactly one wins (JWT-REFRESH-003)."""
+
+    @abstractmethod
+    def use_session_refresh_tokens(self, session_id: str, at: datetime) -> None:
+        """Marks every unused refresh token of the session used."""

@@ -16,6 +16,7 @@ from .auth.password import PasswordHasher
 from .auth.ratelimit import MemoryRateLimitStore, RateLimiter, RateLimitStore
 from .auth.service import Deps, Service
 from .auth.store import Store
+from .auth.tokens import AccessTokens, load_key_ring
 from .config import Config, Env
 from .flask_auth import Auth
 
@@ -36,12 +37,17 @@ def build_auth(
     if env.production and not env.app_base_url.startswith("https://"):
         raise ValueError("the application base URL must use https in production (SEC-HTTP-002)")
     clock = clock or SystemClock()
+    tokens = None
+    if config.tokens_enabled and config.authentication.tokens is not None:
+        # The keys come from the environment only; an unusable key stops startup (JWT-KEY-001/002).
+        ring = load_key_ring(config.authentication.tokens.algorithm, env.token_signing_key, env.token_signing_key_previous)
+        tokens = AccessTokens(ring, config.authentication.tokens, clock)
     service = Service(
         Deps(
             config=config, store=store, mailer=mailer, clock=clock,
             hasher=PasswordHasher(config.authentication.password.hashing),
             limiter=RateLimiter(rate_limit_store or MemoryRateLimitStore(), clock),
-            app_base_url=env.app_base_url,
+            app_base_url=env.app_base_url, tokens=tokens,
         )
     )
     return Auth(

@@ -68,7 +68,7 @@
     }
   ],
   "independentAudit": false,
-  "capabilities": [],
+  "capabilities": ["tokens"],
   "limitations": [
     "Every database is claimed at authorization level, not production: the production profile has not been reviewed for the Flask adapter. MySQL, SQLite and MongoDB are held to the same 90 cases as PostgreSQL, on a real server (SQLite needs none).",
     "`selfauth add` does not work on existing Python projects (new projects only). A Vue or React frontend is generated as `client/` next to the Flask server in `server/`.",
@@ -383,6 +383,52 @@
       "method": "schema-test",
       "evidence": ["apps/playground-flask/tests/test_config.py"],
       "finding": "Config validation rejects an unsupported major specVersion."
+    },
+    {
+      "requirement": "JWT-SCOPE-003",
+      "method": "code-review",
+      "evidence": [
+        "apps/playground-flask/app/flask_auth.py",
+        "apps/playground-flask/app/auth/service.py"
+      ],
+      "finding": "The only token routes are /token, /token/refresh, /token/revoke and the JWKS, registered only while the profile is on; token_login() takes an email and password only. There is no client registration, consent, scope or ID-token code."
+    },
+    {
+      "requirement": "JWT-VERIFY-005",
+      "method": "code-review",
+      "evidence": ["apps/playground-flask/app/auth/service.py"],
+      "finding": "authenticate_bearer() keeps only sub and sid from the token and builds the context in _session_context(), which reads roles and permissions from the store; the roles and permissions claims are only written, in _issue_token_pair()."
+    },
+    {
+      "requirement": "JWT-EXT-001",
+      "method": "documentation",
+      "evidence": ["website/reference/access-tokens.md"],
+      "finding": "The guide verifies against the JWKS in TypeScript (jose), Go (go-jose v4) and Python (PyJWT), pinning ES256 and checking typ, iss, aud and exp."
+    },
+    {
+      "requirement": "JWT-EXT-002",
+      "method": "documentation",
+      "evidence": ["website/reference/access-tokens.md"],
+      "finding": "\"What another service can't know\" states that a revoked session's access token stays valid for other services until it expires, that role claims can be as old, and to call GET /auth/me instead."
+    },
+    {
+      "requirement": "JWT-KEY-001",
+      "method": "adapter-test",
+      "evidence": [
+        "apps/playground-flask/tests/test_tokens.py",
+        "apps/playground-flask/app/config.py"
+      ],
+      "finding": "The keys come from SELFAUTH_TOKEN_SIGNING_KEY(_PREVIOUS) through load_env(); test_keys_come_from_the_environment_only reads them from the environment and test_the_configuration_has_nowhere_to_put_a_key shows the configuration refuses a key field (unknown keys are rejected)."
+    },
+    {
+      "requirement": "JWT-KEY-002",
+      "method": "adapter-test",
+      "evidence": [
+        "apps/playground-flask/tests/test_token_routes.py",
+        "apps/playground-flask/tests/test_tokens.py",
+        "apps/playground-flask/app/auth/tokens.py"
+      ],
+      "finding": "build_auth() refuses a missing, malformed or other-algorithm key with a TokenKeyError that does not repeat the key (test_the_profile_refuses_to_start_without_a_usable_key); load_signing_key() refuses a public-only, P-384-for-ES256, mismatched and 1024-bit RSA key (test_tokens.py), with the same messages as the TypeScript core."
     }
   ]
 }

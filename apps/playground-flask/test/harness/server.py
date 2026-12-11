@@ -15,6 +15,8 @@ client does not have: time, the last email, storage, security events and logs.
     GET    /__control/instances/{id}/events
     GET    /__control/instances/{id}/logs
     GET    /__control/instances/{id}/list-filtered
+    GET    /__control/instances/{id}/token-keys  the private signing keys (token profile)
+    POST   /__control/instances/{id}/rotate-key  a new current key; the old one becomes previous
     ANY    /i/{id}/...                           the application itself
 """
 
@@ -42,6 +44,7 @@ from app.auth.mailer import MemoryMailer  # noqa: E402
 from app.auth.email import normalize_email  # noqa: E402
 from app.auth.password import PasswordHasher  # noqa: E402
 from app.auth.store import ACTIVE, DELETED, PENDING, UserPatch, UserRecord  # noqa: E402
+from app.auth.tokens import TokenKeyRing, load_signing_key, new_signing_jwk  # noqa: E402
 from app.config import Config, Env  # noqa: E402
 from app.factory import build_auth, create_app  # noqa: E402
 from app.flask_auth import Auth  # noqa: E402
@@ -62,6 +65,8 @@ class Instance:
         self.resources: list[Resource] = []
         self.list_filtered: bool | None = None
         self.fixtures: dict[str, dict[str, str]] = {}
+        # The signing key ring while the token profile is on.
+        self.token_keys: TokenKeyRing | None = None
 
 
 class Harness:
@@ -91,6 +96,9 @@ class Harness:
         config = Config.parse(json.dumps(request["config"]))
         env = Env(app_env="production" if request.get("environment") == "production" else "test",
                   app_base_url=BASE_URL, csrf_secret=TEST_CSRF_SECRET)
+        if config.tokens_enabled and config.authentication.tokens is not None:
+            # A fresh key per instance, as an operator would provide one (JWT-KEY-001).
+            env.token_signing_key = new_signing_jwk(config.authentication.tokens.algorithm)
         clock, mailer, logs = ManualClock(), MemoryMailer(), MemoryLogSink()
         backend = self._backend(request.get("store", ""))
         built = False
@@ -100,6 +108,7 @@ class Harness:
             store.sync_roles(role_definitions(config))
             auth = build_auth(config, env, store, mailer, backend.rate_limit_store, logger, clock)
             instance = Instance(None, clock, mailer, backend, logs)  # type: ignore[arg-type]
+            instance.token_keys = auth.service.token_keys
 
             # Fixtures are written directly to storage, as a seed script would.
             hasher = PasswordHasher(config.authentication.password.hashing)
@@ -214,6 +223,22 @@ class Harness:
                 return _json(start_response, 200, instance.backend.events())
             if action == "logs":
                 return _json(start_response, 200, instance.logs.lines())
+            if action in ("token-keys", "rotate-key"):
+                ring = instance.token_keys
+                if ring is None:
+                    return _json(start_response, 400, {"error": "the token profile is not enabled"})
+                if action == "token-keys":
+                    out = {"current": ring.current.jwk}
+                    if ring.previous is not None:
+                        out["previous"] = ring.previous.jwk
+                    return _json(start_response, 200, out)
+                if method == "POST":
+                    current = ring.current
+                    following = load_signing_key(
+                        new_signing_jwk(current.algorithm), current.algorithm, "SELFAUTH_TOKEN_SIGNING_KEY",
+                    )
+                    ring.replace(following, current)
+                    return _json(start_response, 200, {"ok": True})
             if action == "list-filtered":
                 with instance.lock:
                     return _json(start_response, 200, {"filtered": instance.list_filtered})

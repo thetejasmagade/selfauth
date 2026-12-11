@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 from ..config import Config
@@ -17,9 +17,15 @@ from .errors import AuthError, fail, validation
 from .mailer import EmailMessage, Mailer
 from .password import PasswordHasher, check_password_policy
 from .ratelimit import LimitRule, RateLimiter
-from .store import EmailTaken, EventRecord, SessionRecord, Store, TokenRecord, UserPatch, UserRecord
+from .store import (
+    EmailTaken, EventRecord, RefreshTokenRecord, SessionRecord, Store, TokenRecord, UserPatch, UserRecord,
+)
+from .tokens import REFRESH_TOKEN_PREFIX, AccessTokens, TokenKeyRing, new_refresh_token
 
 MINUTE_MS = 60 * 1000
+
+# How a request authenticated: the session cookie, or a bearer access token (TOKEN_PROFILE).
+TRANSPORT_COOKIE, TRANSPORT_BEARER = "cookie", "bearer"
 
 
 @dataclass
@@ -41,6 +47,7 @@ class Context:
     subject: Subject
     session: SessionRecord
     user: UserRecord
+    transport: str = TRANSPORT_COOKIE
 
     @property
     def user_id(self) -> str:
@@ -76,6 +83,21 @@ class RegisterResult:
 
 
 @dataclass
+class TokenPair:
+    """What token login, refresh and a bearer password change return (TOKEN_PROFILE §10)."""
+
+    access_token: str
+    expires_in: int  # the access token's lifetime in seconds
+    refresh_token: str
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "tokenType": "Bearer", "accessToken": self.access_token, "expiresIn": self.expires_in,
+            "refreshToken": self.refresh_token,
+        }
+
+
+@dataclass
 class Deps:
     config: Config
     store: Store
@@ -85,6 +107,8 @@ class Deps:
     limiter: RateLimiter
     # Builds email links; never derived from request headers (AUTHN-VERIFY-009).
     app_base_url: str
+    # The token profile; None while it is off (JWT-SCOPE-001).
+    tokens: AccessTokens | None = None
 
 
 _ADMIN_TRANSITIONS: dict[str, tuple[str, ...]] = {
@@ -186,13 +210,14 @@ class Service:
             "Open this link to verify your email address: " + link, link, token,
         )
 
-    def _create_session(self, user: UserRecord, rc: RequestContext) -> IssuedSession:
+    def _create_session(self, user: UserRecord, rc: RequestContext, kind: str = st.SESSION_COOKIE) -> IssuedSession:
         now = self.now()
         absolute = now + timedelta(minutes=self.cfg.sessions.absolute_timeout_minutes)
         idle = min(now + timedelta(minutes=self.cfg.sessions.idle_timeout_minutes), absolute)
         token = random_token()
         session = SessionRecord(
-            id=new_id(), token_hash=sha256_hex(token), user_id=user.id, created_at=now, last_seen_at=now,
+            # A token session stores the hash of a value nobody ever receives (TOKEN_PROFILE §9).
+            id=new_id(), kind=kind, token_hash=sha256_hex(token), user_id=user.id, created_at=now, last_seen_at=now,
             idle_expires_at=idle, absolute_expires_at=absolute, ip_address=_or_none(rc.ip_address),
             user_agent=_or_none(rc.user_agent), reauthenticated_at=now,
         )
@@ -306,6 +331,20 @@ class Service:
     # ─────────────────────────────── login ───────────────────────────────
 
     def login(self, body: dict[str, Any], presented_token: str, rc: RequestContext) -> tuple[dict[str, Any], IssuedSession]:
+        user = self._check_login(body, rc, {})
+        store = self.d.store
+        # Never adopt a client-supplied session; revoke whatever was presented (AUTHN-LOGIN-005).
+        if presented_token:
+            previous = store.find_session_by_token_hash(sha256_hex(presented_token))
+            if previous is not None and previous.revoked_at is None:
+                store.revoke_session(previous.id, st.REVOKED_ROTATED, self.now())
+        issued = self._create_session(user, rc)
+        self._event("auth.login.succeeded", "success", rc, user.id)
+        return self.public_user(user), issued
+
+    def _check_login(self, body: dict[str, Any], rc: RequestContext, metadata: dict[str, Any]) -> UserRecord:
+        """The login rules both transports share (AUTHN-LOGIN-*, JWT-LOGIN-001/002): the same
+        rate-limit counters, the same failures and the same events. It returns the active user."""
         _, normalized = _require_email(body.get("email"))
         password = _require_string(body.get("password"), "password")
         rules = self.cfg.rate_limit.login
@@ -327,45 +366,73 @@ class Service:
             hasher.verify_dummy(password)  # AUTHN-LOGIN-003
 
         if user is None or not verified:
-            self._event("auth.login.failed", "failure", rc, user.id if user else "")
+            self._event("auth.login.failed", "failure", rc, user.id if user else "", metadata=dict(metadata))
             raise fail(errors.INVALID_CREDENTIALS)  # AUTHN-LOGIN-002
 
         # The right password ends the guessing, whatever the account's state.
         self.d.limiter.reset(account_key)
         # State is revealed only after the password is verified (AUTHN-LOGIN-004).
         if user.state != st.ACTIVE:
-            self._event("auth.login.failed", "failure", rc, user.id, metadata={"reason": user.state})
+            self._event("auth.login.failed", "failure", rc, user.id, metadata={**metadata, "reason": user.state})
             raise fail(errors.EMAIL_NOT_VERIFIED if user.state == st.PENDING else errors.ACCOUNT_UNAVAILABLE)
 
         if stored_hash is not None and hasher.needs_rehash(stored_hash):
             store.set_password_hash(user.id, hasher.hash(password), self.now())  # SEC-HASH-004
-
-        # Never adopt a client-supplied session; revoke whatever was presented (AUTHN-LOGIN-005).
-        if presented_token:
-            previous = store.find_session_by_token_hash(sha256_hex(presented_token))
-            if previous is not None and previous.revoked_at is None:
-                store.revoke_session(previous.id, st.REVOKED_ROTATED, self.now())
-        issued = self._create_session(user, rc)
-        self._event("auth.login.succeeded", "success", rc, user.id)
-        return self.public_user(user), issued
+        return user
 
     # ───────────────────────────── sessions ─────────────────────────────
 
     def authenticate(self, token: str) -> Context | None:
-        """Validates a session token (AUTHN-SESS-003..006). None when unauthenticated."""
+        """Validates a session cookie token (AUTHN-SESS-003..006). None when unauthenticated."""
         if not token:
             return None
-        store = self.d.store
-        session = store.find_session_by_token_hash(sha256_hex(token))
-        if session is None:
+        session = self.d.store.find_session_by_token_hash(sha256_hex(token))
+        # Cookie authentication accepts only cookie sessions (JWT-REFRESH-007).
+        if session is None or session.kind == st.SESSION_TOKEN:
             return None
+        return self._session_context(session, TRANSPORT_COOKIE)
+
+    def authenticate_bearer(self, token: str) -> Context | None:
+        """Validates a bearer access token (JWT-VERIFY-001..004): the token itself, then the
+        session its sid names, which must be a valid token session of sub. None when
+        unauthenticated."""
+        if self.d.tokens is None:
+            return None
+        claims = self.d.tokens.verify(token)
+        if claims is None:
+            return None
+        session = self.d.store.find_session_by_id(claims.sid)
+        if session is None or session.kind != st.SESSION_TOKEN or session.user_id != claims.sub:
+            return None
+        return self._session_context(session, TRANSPORT_BEARER)
+
+    @property
+    def tokens_enabled(self) -> bool:
+        """Whether the token profile is on (JWT-SCOPE-001)."""
+        return self.d.tokens is not None
+
+    @property
+    def token_keys(self) -> TokenKeyRing | None:
+        """The signing key ring, or None while the token profile is off. Replace its keys to rotate
+        without a restart."""
+        return self.d.tokens.keys if self.d.tokens is not None else None
+
+    def _active_session_user(self, session: SessionRecord) -> UserRecord | None:
+        """The session's user when the session is valid now (AUTHN-SESS-003, IDENT-STATE-004)."""
         now = self.now()
         if session.revoked_at is not None or now >= session.idle_expires_at or now >= session.absolute_expires_at:
             return None
-        user = store.find_user_by_id(session.user_id)
-        if user is None or user.state != st.ACTIVE:  # IDENT-STATE-004
+        user = self.d.store.find_user_by_id(session.user_id)
+        if user is None or user.state != st.ACTIVE:
             return None
+        return user
 
+    def _session_context(self, session: SessionRecord, transport: str) -> Context | None:
+        store = self.d.store
+        user = self._active_session_user(session)
+        if user is None:
+            return None
+        now = self.now()
         if now - session.last_seen_at >= timedelta(seconds=self.cfg.sessions.touch_interval_seconds):
             # Sliding idle expiry, never beyond the absolute expiry (AUTHN-SESS-004).
             idle = min(now + timedelta(minutes=self.cfg.sessions.idle_timeout_minutes), session.absolute_expires_at)
@@ -375,7 +442,7 @@ class Service:
         # Roles and permissions are read on every request (AUTHZ-CORE-006).
         roles = store.get_user_roles(user.id)
         perms = store.get_role_permissions(roles)
-        return Context(Subject(user.id, tuple(roles), frozenset(perms)), session, user)
+        return Context(Subject(user.id, tuple(roles), frozenset(perms)), session, user, transport)
 
     def logout(self, token: str, rc: RequestContext) -> None:
         if not token:
@@ -385,6 +452,11 @@ class Service:
             return
         self.d.store.revoke_session(session.id, st.REVOKED_LOGOUT, self.now())
         self._event("auth.logout", "success", rc, session.user_id)
+
+    def logout_session(self, a: Context, rc: RequestContext) -> None:
+        """Logout with a bearer token: it revokes that token's session (JWT-OPS-002)."""
+        self.d.store.revoke_session(a.session.id, st.REVOKED_LOGOUT, self.now())
+        self._event("auth.logout", "success", rc, a.user_id)
 
     def logout_all(self, a: Context, rc: RequestContext) -> None:
         self.d.store.revoke_user_sessions(a.user_id, st.REVOKED_LOGOUT_ALL, self.now())
@@ -404,7 +476,7 @@ class Service:
         sessions = self.d.store.list_active_sessions(a.user_id, self.now())
         return [
             {
-                "id": s.id, "current": s.id == a.session.id, "createdAt": iso(s.created_at),
+                "id": s.id, "kind": s.kind, "current": s.id == a.session.id,  # kind: JWT-OPS-005 "createdAt": iso(s.created_at),
                 "lastSeenAt": iso(s.last_seen_at), "userAgent": s.user_agent,
             }
             for s in sessions
@@ -416,6 +488,96 @@ class Service:
             raise fail(errors.NOT_FOUND)
         self.d.store.revoke_session(session.id, st.REVOKED_LOGOUT, self.now())
         self._event("auth.logout", "success", rc, a.user_id, metadata={"sessionId": session.id})
+
+    # ─────────────────────────── token profile ───────────────────────────
+
+    def _require_tokens(self) -> AccessTokens:
+        if self.d.tokens is None:
+            raise fail(errors.NOT_FOUND)  # JWT-SCOPE-001
+        return self.d.tokens
+
+    def _issue_token_pair(self, user: UserRecord, session: SessionRecord) -> TokenPair:
+        tokens = self._require_tokens()
+        refresh_token = new_refresh_token()
+        self.d.store.create_refresh_token(
+            RefreshTokenRecord(id=new_id(), session_id=session.id, token_hash=sha256_hex(refresh_token), created_at=self.now())
+        )  # JWT-REFRESH-001
+        claims = tokens.claims
+        email = user.email if claims.email and user.email else None
+        roles = permissions = None
+        if claims.roles:
+            # A snapshot for external verifiers only (JWT-AT-006, JWT-VERIFY-005).
+            roles = sorted(self.d.store.get_user_roles(user.id))
+            permissions = sorted(self.d.store.get_role_permissions(roles))
+        access_token = tokens.issue(user.id, session.id, email=email, roles=roles, permissions=permissions)
+        return TokenPair(access_token, tokens.ttl_seconds, refresh_token)
+
+    def token_login(self, body: dict[str, Any], rc: RequestContext) -> dict[str, Any]:
+        """Token login (JWT-LOGIN-001..003): the login rules, then a token session and a token pair.
+        It returns the response body: the pair plus the user."""
+        self._require_tokens()
+        transport = {"transport": "token"}
+        user = self._check_login(body, rc, transport)
+        issued = self._create_session(user, rc, st.SESSION_TOKEN)
+        pair = self._issue_token_pair(user, issued.session)
+        self._event("auth.login.succeeded", "success", rc, user.id, metadata=dict(transport))
+        return {**pair.to_json(), "user": self.public_user(user)}
+
+    def _refresh_token_reused(self, session: SessionRecord | None, rc: RequestContext) -> None:
+        """Records reuse of a refresh token and revokes its session (JWT-REFRESH-004)."""
+        if session is None:
+            return
+        if session.revoked_at is None:
+            self.d.store.revoke_session(session.id, st.REVOKED_TOKEN_REUSE, self.now())
+        self._event("auth.token.reuse_detected", "failure", rc, session.user_id, metadata={"sessionId": session.id})
+
+    def _find_refresh_token(self, body: dict[str, Any]) -> RefreshTokenRecord | None:
+        raw = body.get("refreshToken")
+        if not isinstance(raw, str) or not raw.startswith(REFRESH_TOKEN_PREFIX):
+            return None
+        return self.d.store.find_refresh_token(sha256_hex(raw))
+
+    def refresh(self, body: dict[str, Any], rc: RequestContext) -> TokenPair:
+        """Exchanges a refresh token for a new pair (JWT-REFRESH-002..005, 008). Every failure is
+        the same UNAUTHENTICATED."""
+        self._require_tokens()
+        self._limit("refresh:addr:" + rc.addr(), self.cfg.rate_limit.token_refresh_rule(), rc)
+        store = self.d.store
+        record = self._find_refresh_token(body)
+        if record is None:
+            raise fail(errors.UNAUTHENTICATED)
+        session = store.find_session_by_id(record.session_id)
+        if record.used_at is not None:
+            self._refresh_token_reused(session, rc)
+            raise fail(errors.UNAUTHENTICATED)
+        user = self._active_session_user(session) if session is not None and session.kind == st.SESSION_TOKEN else None
+        if user is None or session is None:
+            raise fail(errors.UNAUTHENTICATED)
+        now = self.now()
+        # Of concurrent refreshes with one token exactly one wins; the others count as reuse (JWT-REFRESH-003).
+        if not store.consume_refresh_token(record.id, now):
+            self._refresh_token_reused(session, rc)
+            raise fail(errors.UNAUTHENTICATED)
+        # Sliding idle expiry, never beyond the absolute expiry (JWT-REFRESH-002).
+        idle = min(now + timedelta(minutes=self.cfg.sessions.idle_timeout_minutes), session.absolute_expires_at)
+        store.touch_session(session.id, now, idle)
+        return self._issue_token_pair(user, session)
+
+    def revoke_token(self, body: dict[str, Any], rc: RequestContext) -> None:
+        """Revokes the refresh token's session; the same outcome for every input (JWT-REFRESH-006)."""
+        self._require_tokens()
+        record = self._find_refresh_token(body)
+        if record is None:
+            return
+        session = self.d.store.find_session_by_id(record.session_id)
+        if session is None or session.kind != st.SESSION_TOKEN or session.revoked_at is not None:
+            return
+        self.d.store.revoke_session(session.id, st.REVOKED_LOGOUT, self.now())
+        self._event("auth.logout", "success", rc, session.user_id)
+
+    def jwks(self) -> dict[str, Any]:
+        """The JSON Web Key Set document (JWT-KEY-004)."""
+        return self._require_tokens().keys.jwks()
 
     # ─────────────────────────── email verification ───────────────────────────
 
@@ -461,15 +623,38 @@ class Service:
     # ─────────────────────────── password change ───────────────────────────
 
     def change_password(self, a: Context, body: dict[str, Any], rc: RequestContext) -> IssuedSession:
+        issued: list[IssuedSession] = []
+
+        def replace_current(now: datetime) -> None:
+            # AUTHN-PWCHG-003: other sessions are revoked; the current one is replaced.
+            self.d.store.revoke_session(a.session.id, st.REVOKED_ROTATED, now)
+            issued.append(self._create_session(a.user, rc))
+
+        self._apply_password_change(a, body, rc, replace_current)
+        return issued[0]
+
+    def change_password_with_token(self, a: Context, body: dict[str, Any], rc: RequestContext) -> TokenPair:
+        """A password change with a bearer token (JWT-OPS-003): the token session stays, every
+        other session is revoked, the current refresh token is used up, and a new pair is returned."""
+        pairs: list[TokenPair] = []
+
+        def replace_current(now: datetime) -> None:
+            self.d.store.use_session_refresh_tokens(a.session.id, now)
+            pairs.append(self._issue_token_pair(a.user, a.session))
+
+        self._apply_password_change(a, body, rc, replace_current)
+        return pairs[0]
+
+    def _apply_password_change(
+        self, a: Context, body: dict[str, Any], rc: RequestContext, replace_current: Callable[[datetime], None]
+    ) -> None:
         self._verify_current_password(a, body.get("currentPassword"), rc)
         new_password = check_password_policy(body.get("newPassword"), self.cfg.password, a.user.email or "")
         store = self.d.store
         now = self.now()
         store.set_password_hash(a.user_id, self.d.hasher.hash(new_password), now)
-        # AUTHN-PWCHG-003: other sessions are revoked; the current one is replaced.
         store.revoke_user_sessions(a.user_id, st.REVOKED_PASSWORD_CHANGED, now, a.session.id)
-        store.revoke_session(a.session.id, st.REVOKED_ROTATED, now)
-        issued = self._create_session(a.user, rc)
+        replace_current(now)
         store.invalidate_user_tokens(a.user_id, st.TOKEN_PASSWORD_RESET, now)  # AUTHN-PWCHG-004
         self.d.limiter.reset("pwchg:acct:" + a.user_id)
         self._event("password.changed", "success", rc, a.user_id)
@@ -478,7 +663,6 @@ class Service:
                 mail.PASSWORD_CHANGED, a.user.email, "Your password was changed",
                 "Your password was just changed. If this was not you, reset your password immediately.",
             )
-        return issued
 
     # ─────────────────────────── password reset ───────────────────────────
 

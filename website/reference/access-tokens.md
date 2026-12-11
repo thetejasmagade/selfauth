@@ -8,8 +8,8 @@ keywords: [JWT, access token, refresh token, bearer token, JWKS, ES256, mobile a
 
 Browsers use the session cookie, and the generated frontends never change that. Clients that aren't browsers (a mobile app, a desktop app, a command-line tool) can't hold an `HttpOnly` cookie well, and other services sometimes need to know who a user is without calling you. For those, SelfAuth has an optional **token profile**: short-lived JWT access tokens plus single-use refresh tokens. The rules are in [TOKEN_PROFILE.md](https://github.com/thetejasmagade/selfauth/blob/main/packages/spec/specs/TOKEN_PROFILE.md) and the reasoning in [ADR 0030](https://github.com/thetejasmagade/selfauth/blob/main/docs/adr/0030-jwt-access-token-profile.md).
 
-::: warning Express, Fastify, Next.js and Gin, for now
-The Express, Fastify, Next.js and Gin backends implement the token profile and pass its conformance cases on every database. Flask follows in a later release. Until then, leave `authentication.tokens` out of its configuration. `selfauth init` doesn't ask about tokens yet either: you turn the profile on by hand, as below.
+::: tip Every backend, turned on by hand
+Express, Fastify, Next.js, Gin and Flask implement the token profile and pass its conformance cases on every database. `selfauth init` doesn't ask about tokens yet: you turn the profile on by hand, as below.
 :::
 
 ## How it works

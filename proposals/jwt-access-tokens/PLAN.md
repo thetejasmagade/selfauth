@@ -30,7 +30,7 @@ These are the choices the spec makes. Each is easy to change now and expensive l
 | 4 | Refresh-token rotation grace period | None: strictly single-use | Simplest correct rule. Mobile clients must save the new token before using it; the docs show how. A grace window can be added later without breaking clients. |
 | 5 | Roles in the token | Off by default, opt-in | Claims go stale and leak; the issuer never uses them anyway. |
 | 6 | Browser use of the token endpoint | Refused unless the origin is allowed | Keeps refresh tokens out of `localStorage` by default (ADR 0008's main worry). |
-| 7 | Libraries | `node:crypto` (TS), the Go standard library (Go), `PyJWT[crypto]` (Python) | Node imports JWKs and signs ES256, EdDSA and RS256 natively, and the verification order is SelfAuth's own code in any case, so the TypeScript core adds no dependency (changed in PR 2; it was `jose`). The Go core does the same with `crypto/*` (changed in PR 4; it was `go-jose/v4`). The forged-token cases and a mutation test cover the verifier. Python uses PyJWT with the algorithm pinned from the key. |
+| 7 | Libraries | `node:crypto` (TS), the Go standard library (Go), `cryptography` (Python) | Node imports JWKs and signs ES256, EdDSA and RS256 natively, and the verification order is SelfAuth's own code in any case, so the TypeScript core adds no dependency (changed in PR 2; it was `jose`). The Go core does the same with `crypto/*` (changed in PR 4; it was `go-jose/v4`). Python uses `cryptography` for the signatures and its own verifier (changed in PR 5; it was `PyJWT[crypto]`). The forged-token cases and a mutation test cover the verifier. |
 | 8 | Key format | A private JWK in one environment variable | One line fits `.env` and every platform's secret store; PEM needs multi-line handling. |
 
 ## PR 0 — this proposal
@@ -159,10 +159,19 @@ passes all 119 cases on memory, PostgreSQL, MySQL, SQLite and MongoDB.
 Done when: Gin claims `tokens` on every store, and a cross-language test verifies a Go-issued token
 with the TypeScript verifier and the other way round.
 
-## PR 5 — Python (Flask)
+## PR 5 — Python (Flask) (done)
 
-- `app/auth/tokens.py` with `PyJWT[crypto]`: the same rules. PyJWT's `algorithms=` is always set
-  from the key, never from the header.
+Landed as outlined, with one change: like the other two cores, `tokens.py` writes the JWT rules out
+itself and takes only the signatures from a library, `cryptography` (ECDSA, Ed25519, RSA), instead
+of PyJWT. The checks then run in exactly the TypeScript and Go order, and the algorithm always comes
+from the key. `cryptography>=42` is a new dependency of generated Flask projects; it was already
+installed with `PyMySQL[rsa]`. The forged-token cases, a random-edit test and the cross-language
+test (`apps/playground-flask/test/conformance/cross-language.test.ts`) cover the verifier. The
+migration already existed from PR 2. The Flask conformance harness gained `token-keys` and
+`rotate-key` and the `refreshToken` storage view; the record claims `tokens` and passes all 119
+cases on memory, PostgreSQL, MySQL, SQLite and MongoDB.
+
+- `app/auth/tokens.py`: the same key rules, verification order and JWKS as the TypeScript core.
 - `app/auth/service.py`, `app/store/{memory,sqlstore,mongostore}.py`, `db/migrations/`,
   `app/flask_auth.py`.
 - Cross-language verification test as in PR 4.

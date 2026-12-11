@@ -18,12 +18,14 @@ from ..auth import store as st
 from ..auth.clock import from_millis, millis
 from ..auth.crypto import new_id
 from ..auth.ratelimit import RateLimitRecord
-from ..auth.store import EmailTaken, EventRecord, SessionRecord, Store, TokenRecord, UserPatch, UserRecord
+from ..auth.store import (
+    EmailTaken, EventRecord, RefreshTokenRecord, SessionRecord, Store, TokenRecord, UserPatch, UserRecord,
+)
 from .dialect import Database, Tx
 
 _USER_COLUMNS = "id, email, email_normalized, email_verified_at, state, created_at, updated_at, deleted_at"
 _SESSION_COLUMNS = (
-    "id, token_hash, user_id, created_at, last_seen_at, idle_expires_at, absolute_expires_at, "
+    "id, kind, token_hash, user_id, created_at, last_seen_at, idle_expires_at, absolute_expires_at, "
     "revoked_at, revoked_reason, ip_address, user_agent, reauthenticated_at"
 )
 
@@ -168,27 +170,29 @@ class SqlStore(Store):
         d = self.d
         return SessionRecord(
             id=d.to_id(row[0]),  # type: ignore[arg-type]
-            token_hash=(row[1] or "").strip(),
-            user_id=d.to_id(row[2]),  # type: ignore[arg-type]
-            created_at=d.read_time(row[3]),  # type: ignore[arg-type]
-            last_seen_at=d.read_time(row[4]),  # type: ignore[arg-type]
-            idle_expires_at=d.read_time(row[5]),  # type: ignore[arg-type]
-            absolute_expires_at=d.read_time(row[6]),  # type: ignore[arg-type]
-            revoked_at=d.read_time(row[7]),
-            revoked_reason=row[8],
-            ip_address=row[9],
-            user_agent=row[10],
-            reauthenticated_at=d.read_time(row[11]),
+            # Rows from before the token profile have no kind: they are cookie sessions.
+            kind=row[1] or st.SESSION_COOKIE,
+            token_hash=(row[2] or "").strip(),
+            user_id=d.to_id(row[3]),  # type: ignore[arg-type]
+            created_at=d.read_time(row[4]),  # type: ignore[arg-type]
+            last_seen_at=d.read_time(row[5]),  # type: ignore[arg-type]
+            idle_expires_at=d.read_time(row[6]),  # type: ignore[arg-type]
+            absolute_expires_at=d.read_time(row[7]),  # type: ignore[arg-type]
+            revoked_at=d.read_time(row[8]),
+            revoked_reason=row[9],
+            ip_address=row[10],
+            user_agent=row[11],
+            reauthenticated_at=d.read_time(row[12]),
         )
 
     def create_session(self, session: SessionRecord) -> None:
         d = self.d
         self.db.execute(
-            "INSERT INTO auth_sessions (id, token_hash, user_id, created_at, last_seen_at, idle_expires_at, "
+            "INSERT INTO auth_sessions (id, kind, token_hash, user_id, created_at, last_seen_at, idle_expires_at, "
             "absolute_expires_at, revoked_at, revoked_reason, ip_address, user_agent, reauthenticated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)",
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)",
             [
-                session.id, session.token_hash, session.user_id, d.t(session.created_at), d.t(session.last_seen_at),
+                session.id, session.kind, session.token_hash, session.user_id, d.t(session.created_at), d.t(session.last_seen_at),
                 d.t(session.idle_expires_at), d.t(session.absolute_expires_at), session.ip_address,
                 session.user_agent, d.t(session.reauthenticated_at),
             ],
@@ -244,6 +248,44 @@ class SqlStore(Store):
             [user_id, self.d.t(now), self.d.t(now)],
         )
         return [self._session(r) for r in rows]  # type: ignore[misc]
+
+    # ── refresh tokens (token profile) ──
+
+    def create_refresh_token(self, token: RefreshTokenRecord) -> None:
+        d = self.d
+        self.db.execute(
+            "INSERT INTO auth_refresh_tokens (id, session_id, token_hash, created_at, used_at) VALUES (?, ?, ?, ?, ?)",
+            [token.id, token.session_id, token.token_hash, d.t(token.created_at), d.t(token.used_at)],
+        )
+
+    def find_refresh_token(self, token_hash: str) -> RefreshTokenRecord | None:
+        d = self.d
+        row = self.db.query_one(
+            "SELECT id, session_id, token_hash, created_at, used_at FROM auth_refresh_tokens WHERE token_hash = ?",
+            [token_hash],
+        )
+        if row is None:
+            return None
+        return RefreshTokenRecord(
+            id=d.to_id(row[0]), session_id=d.to_id(row[1]), token_hash=row[2].strip(),  # type: ignore[arg-type]
+            created_at=d.read_time(row[3]), used_at=d.read_time(row[4]),  # type: ignore[arg-type]
+        )
+
+    def consume_refresh_token(self, token_id: str, at: datetime) -> bool:
+        if self._bad_id(token_id):
+            return False
+        # A conditional update: of concurrent refreshes exactly one succeeds (JWT-REFRESH-003).
+        changed = self.db.execute(
+            "UPDATE auth_refresh_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL", [self.d.t(at), token_id]
+        )
+        return changed == 1
+
+    def use_session_refresh_tokens(self, session_id: str, at: datetime) -> None:
+        if self._bad_id(session_id):
+            return
+        self.db.execute(
+            "UPDATE auth_refresh_tokens SET used_at = ? WHERE session_id = ? AND used_at IS NULL", [self.d.t(at), session_id]
+        )
 
     # ── one-time tokens (two tables, one logical contract) ──
 

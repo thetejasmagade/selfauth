@@ -64,7 +64,12 @@ class MongoBackend:
                 row["userId"], row["type"] = d["_id"], "password"
                 out.append(row)
         elif entity == "session":
-            out = [_doc(d) for d in self._find(mongostore.SESSIONS, {}, "createdAt")]
+            for d in self._find(mongostore.SESSIONS, {}, "createdAt"):
+                row = _doc(d)
+                row["kind"] = row.get("kind") or "cookie"  # documents from before the token profile
+                out.append(row)
+        elif entity == "refreshToken":
+            out = [_doc(d) for d in self._find(mongostore.REFRESH_TOKENS, {}, "createdAt")]
         elif entity in ("passwordResetToken", "emailVerificationToken"):
             kind = "passwordReset" if entity == "passwordResetToken" else "emailVerification"
             for d in self._find(mongostore.TOKENS, {"kind": kind}, "createdAt"):

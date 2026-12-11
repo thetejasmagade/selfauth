@@ -11,7 +11,9 @@ from typing import Callable
 
 from ..auth import errors  # noqa: F401  (keeps the import graph explicit)
 from ..auth import store as st
-from ..auth.store import EmailTaken, EventRecord, SessionRecord, Store, TokenRecord, UserPatch, UserRecord
+from ..auth.store import (
+    EmailTaken, EventRecord, RefreshTokenRecord, SessionRecord, Store, TokenRecord, UserPatch, UserRecord,
+)
 
 
 @dataclass
@@ -39,6 +41,7 @@ class MemoryStore(Store):
         self.credentials: dict[str, Credential] = {}
         self.sessions: dict[str, SessionRecord] = {}
         self.tokens: dict[str, TokenRecord] = {}
+        self.refresh_tokens: dict[str, RefreshTokenRecord] = {}
         self.roles: dict[str, list[str]] = {}
         self.user_roles: list[UserRole] = []
         self.events: list[EventRecord] = []
@@ -230,6 +233,32 @@ class MemoryStore(Store):
     def record_event(self, event: EventRecord) -> None:
         with self._lock:
             self.events.append(event)
+
+    # token profile
+    def create_refresh_token(self, token: RefreshTokenRecord) -> None:
+        with self._lock:
+            self.refresh_tokens[token.id] = copy(token)
+
+    def find_refresh_token(self, token_hash: str) -> RefreshTokenRecord | None:
+        with self._lock:
+            for token in self.refresh_tokens.values():
+                if token.token_hash == token_hash:
+                    return copy(token)
+            return None
+
+    def consume_refresh_token(self, token_id: str, at: datetime) -> bool:
+        with self._lock:
+            token = self.refresh_tokens.get(token_id)
+            if token is None or token.used_at is not None:
+                return False
+            token.used_at = at
+            return True
+
+    def use_session_refresh_tokens(self, session_id: str, at: datetime) -> None:
+        with self._lock:
+            for token in self.refresh_tokens.values():
+                if token.session_id == session_id and token.used_at is None:
+                    token.used_at = at
 
     # test and harness helpers
     def mutate_users(self, match: Callable[[UserRecord], bool], change: Callable[[UserRecord], None]) -> None:

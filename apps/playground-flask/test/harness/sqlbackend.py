@@ -120,7 +120,7 @@ class SqlBackend:
             return iso(read) if isinstance(read, datetime) else value
         if column.endswith("id") and value is not None and not isinstance(value, str):
             return str(value)
-        if column in ("state", "type", "outcome", "revoked_reason") and value is not None:
+        if column in ("state", "type", "outcome", "revoked_reason", "kind") and value is not None:
             return str(value)
         if column == "token_hash" and isinstance(value, str):
             return value.strip()
@@ -141,10 +141,16 @@ class SqlBackend:
             return self._rows(f"SELECT {', '.join(columns)} FROM auth_credentials ORDER BY created_at ASC", columns)
         if entity == "session":
             columns = (
-                "id token_hash user_id created_at last_seen_at idle_expires_at absolute_expires_at revoked_at "
+                "id kind token_hash user_id created_at last_seen_at idle_expires_at absolute_expires_at revoked_at "
                 "revoked_reason ip_address user_agent reauthenticated_at"
             ).split()
-            return self._rows(f"SELECT {', '.join(columns)} FROM auth_sessions ORDER BY created_at ASC", columns)
+            sessions = self._rows(f"SELECT {', '.join(columns)} FROM auth_sessions ORDER BY created_at ASC", columns)
+            for session in sessions:
+                session["kind"] = session["kind"] or "cookie"  # rows from before the token profile
+            return sessions
+        if entity == "refreshToken":
+            columns = "id session_id token_hash created_at used_at".split()
+            return self._rows(f"SELECT {', '.join(columns)} FROM auth_refresh_tokens ORDER BY created_at ASC", columns)
         if entity == "passwordResetToken":
             columns = "id user_id token_hash expires_at used_at invalidated_at created_at".split()
             return self._rows(

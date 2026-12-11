@@ -10,6 +10,7 @@ import dataclasses
 import json
 import os
 import re
+import types
 import typing
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
@@ -78,6 +79,17 @@ class Sessions:
     cookie: Cookie = field(default_factory=Cookie)
 
 
+# Applies when rateLimit.tokenRefresh is not configured.
+DEFAULT_TOKEN_REFRESH_RULE = RateLimitRule(limit=60, window_seconds=60)
+
+
+@dataclass
+class TokenRefreshLimit:
+    """The refresh rate limit (token profile); refresh has no account to count."""
+
+    per_address: RateLimitRule = field(default_factory=lambda: dataclasses.replace(DEFAULT_TOKEN_REFRESH_RULE))
+
+
 @dataclass
 class RateLimits:
     login: RateLimitOperation = field(default_factory=RateLimitOperation)
@@ -85,6 +97,12 @@ class RateLimits:
     register: RateLimitOperation = field(default_factory=RateLimitOperation)
     password_reset_request: RateLimitOperation = field(default_factory=RateLimitOperation)
     verification_resend: RateLimitOperation = field(default_factory=RateLimitOperation)
+    # Limits POST /auth/token/refresh (token profile); None uses the default.
+    token_refresh: TokenRefreshLimit | None = field(default=None, metadata={"optional": True})
+
+    def token_refresh_rule(self) -> RateLimitRule:
+        """The configured refresh limit, or the default."""
+        return self.token_refresh.per_address if self.token_refresh else DEFAULT_TOKEN_REFRESH_RULE
 
 
 @dataclass
@@ -105,6 +123,33 @@ class PasswordReset:
 
 
 @dataclass
+class TokenClaims:
+    """The optional access token claims (JWT-AT-004)."""
+
+    email: bool = False
+    roles: bool = False
+
+
+@dataclass
+class Tokens:
+    """The token profile: JWT access tokens and refresh tokens for clients that aren't browsers.
+    The signing keys come from the environment, never from here (JWT-KEY-001)."""
+
+    enabled: bool = False
+    algorithm: str = "ES256"
+    issuer: str = ""
+    audience: str = ""
+    access_token_ttl_seconds: int = 300
+    clock_skew_seconds: int = 30
+    claims: TokenClaims = field(default_factory=TokenClaims)
+    allowed_browser_origins: list[str] = field(default_factory=list)
+
+
+# Objects whose keys may be left out: the schema has defaults for them.
+_PARTIAL = (TokenRefreshLimit, Tokens, TokenClaims)
+
+
+@dataclass
 class Authentication:
     methods: list[str] = field(default_factory=list)
     email_verification: EmailVerification = field(default_factory=EmailVerification)
@@ -113,6 +158,8 @@ class Authentication:
     password: Password = field(default_factory=Password)
     sessions: Sessions = field(default_factory=Sessions)
     rate_limit: RateLimits = field(default_factory=RateLimits)
+    # The optional token profile (TOKEN_PROFILE.md); None means off.
+    tokens: Tokens | None = field(default=None, metadata={"optional": True})
 
 
 @dataclass
@@ -146,6 +193,11 @@ class Config:
     authentication: Authentication = field(default_factory=Authentication)
     authorization: Authorization = field(default_factory=Authorization)
     http: Http = field(default_factory=Http)
+
+    @property
+    def tokens_enabled(self) -> bool:
+        """Whether the token profile is on."""
+        return self.authentication.tokens is not None and self.authentication.tokens.enabled
 
     # ── loading ──
 
@@ -263,6 +315,31 @@ class Config:
                 between(f"authentication.rateLimit.{name}.{scope}.limit", rule.limit, 1, 1_000_000)
                 between(f"authentication.rateLimit.{name}.{scope}.windowSeconds", rule.window_seconds, 1, 86_400)
 
+        if limits.token_refresh is not None:
+            rule = limits.token_refresh.per_address
+            between("authentication.rateLimit.tokenRefresh.perAddress.limit", rule.limit, 1, 1_000_000)
+            between("authentication.rateLimit.tokenRefresh.perAddress.windowSeconds", rule.window_seconds, 1, 86_400)
+
+        t = n.tokens
+        if t is not None:
+            one_of("authentication.tokens.algorithm", t.algorithm, "ES256", "EdDSA", "RS256")
+            between("authentication.tokens.accessTokenTtlSeconds", t.access_token_ttl_seconds, 60, 900)
+            between("authentication.tokens.clockSkewSeconds", t.clock_skew_seconds, 0, 120)
+            if t.issuer and not _absolute_http_url(t.issuer):
+                bad("authentication.tokens.issuer must be an absolute http(s) URL")
+            if len(t.audience) > 256:
+                bad("authentication.tokens.audience must be at most 256 characters")
+            if t.enabled and not t.issuer:
+                bad("authentication.tokens.issuer is required when tokens are enabled (JWT-AT-003)")
+            if t.enabled and not t.audience:
+                bad("authentication.tokens.audience is required when tokens are enabled (JWT-AT-003)")
+            for o in t.allowed_browser_origins:
+                if not _is_origin(o):
+                    bad(
+                        f"authentication.tokens.allowedBrowserOrigins: {o!r} must be an origin such as "
+                        "https://app.example.com (no path or trailing slash)"
+                    )
+
         reg = n.registration
         if reg.sign_in_after_registration:
             if not reg.reveal_existing_email:
@@ -304,12 +381,7 @@ class Config:
         if not _BASE_PATH.match(http.base_path):
             bad(f"http.basePath must match {_BASE_PATH.pattern}")
         for o in http.trusted_origins:
-            try:
-                parts = urlsplit(o)
-                valid = parts.scheme in ("https", "http") and bool(parts.netloc) and origin_of(o) == o
-            except ValueError:
-                valid = False
-            if not valid:
+            if not _is_origin(o):
                 bad(f"http.trustedOrigins: {o!r} must be an origin such as https://app.example.com (no path or trailing slash)")
         problem = self._trust_proxy_problem()
         if problem:
@@ -351,6 +423,23 @@ _BASE_PATH = re.compile(r"^/[A-Za-z0-9/_-]*$")
 _HEADER = re.compile(r"^[A-Za-z0-9-]+$")
 
 
+def _is_origin(value: str) -> bool:
+    try:
+        parts = urlsplit(value)
+        return parts.scheme in ("https", "http") and bool(parts.netloc) and origin_of(value) == value
+    except ValueError:
+        return False
+
+
+def _absolute_http_url(value: str) -> bool:
+    try:
+        parts = urlsplit(value)
+        parts.port  # noqa: B018 - raises for an invalid port
+        return parts.scheme in ("https", "http") and bool(parts.hostname)
+    except ValueError:
+        return False
+
+
 def _camel(name: str) -> str:
     head, *rest = name.split("_")
     return head + "".join(part.capitalize() for part in rest)
@@ -370,13 +459,16 @@ def _build(cls: type, data: typing.Any, path: str, problems: list[str]) -> typin
     for json_name, f in known.items():
         where = f"{path}.{json_name}" if path else json_name
         if json_name not in data:
-            problems.append(f"{where} is required")
-            continue
+            if cls not in _PARTIAL and not f.metadata.get("optional"):
+                problems.append(f"{where} is required")
+            continue  # the field's default
         values[f.name] = _coerce(hints[f.name], data[json_name], where, problems)
     return cls(**values)
 
 
 def _coerce(expected: typing.Any, value: typing.Any, where: str, problems: list[str]) -> typing.Any:
+    if typing.get_origin(expected) is types.UnionType:  # an optional object: `X | None`
+        expected = next(arg for arg in typing.get_args(expected) if arg is not type(None))
     if dataclasses.is_dataclass(expected):
         return _build(expected, value, where, problems)
     origin = typing.get_origin(expected)
@@ -437,6 +529,9 @@ class Env:
     app_base_url: str = ""
     csrf_secret: bytes | None = None
     csrf_secret_previous: bytes | None = None
+    # Private JWKs (JSON) for the token profile; read only when it is enabled (JWT-KEY-001).
+    token_signing_key: str = ""
+    token_signing_key_previous: str = ""
 
     @property
     def production(self) -> bool:
@@ -497,6 +592,8 @@ def load_env(lookup: typing.Callable[[str], str | None] = os.environ.get) -> Env
 
     env.csrf_secret = secret("SELFAUTH_CSRF_SECRET")
     env.csrf_secret_previous = secret("SELFAUTH_CSRF_SECRET_PREVIOUS")
+    env.token_signing_key = get("SELFAUTH_TOKEN_SIGNING_KEY", "")
+    env.token_signing_key_previous = get("SELFAUTH_TOKEN_SIGNING_KEY_PREVIOUS", "")
 
     if problems:
         raise ConfigError(["invalid environment:", *[f"  - {p}" for p in problems]])

@@ -26,13 +26,16 @@ from pymongo.errors import DuplicateKeyError, OperationFailure
 from ..auth import store as st
 from ..auth.clock import from_millis, millis
 from ..auth.ratelimit import RateLimitRecord
-from ..auth.store import EmailTaken, EventRecord, SessionRecord, Store, TokenRecord, UserPatch, UserRecord
+from ..auth.store import (
+    EmailTaken, EventRecord, RefreshTokenRecord, SessionRecord, Store, TokenRecord, UserPatch, UserRecord,
+)
 from .errors import DatabaseError
 
 # Collection names (DATA_MODEL.md: the auth_ prefix, so nothing collides with the application's).
 USERS, SESSIONS, TOKENS, ROLES, EVENTS, RATE_LIMITS = (
     "auth_users", "auth_sessions", "auth_one_time_tokens", "auth_roles", "auth_security_events", "auth_rate_limits",
 )
+REFRESH_TOKENS = "auth_refresh_tokens"  # token profile
 
 
 def open_database(url: str) -> Database:
@@ -65,6 +68,8 @@ _INDEXES: list[tuple[str, str, list[tuple[str, int]], bool, dict[str, Any] | Non
     (SESSIONS, "absoluteExpiresAt_1", [("absoluteExpiresAt", 1)], False, None),
     (TOKENS, "kind_1_tokenHash_1", [("kind", 1), ("tokenHash", 1)], True, None),
     (TOKENS, "userId_1", [("userId", 1)], False, None),
+    (REFRESH_TOKENS, "tokenHash_1", [("tokenHash", 1)], True, None),
+    (REFRESH_TOKENS, "sessionId_1", [("sessionId", 1)], False, None),
     (EVENTS, "occurredAt_1", [("occurredAt", 1)], False, None),
     (EVENTS, "userId_1", [("userId", 1)], False, None),
 ]
@@ -121,7 +126,8 @@ def _session(doc: dict[str, Any] | None) -> SessionRecord | None:
     if doc is None:
         return None
     return SessionRecord(
-        id=doc["_id"], token_hash=doc["tokenHash"], user_id=doc["userId"], created_at=doc["createdAt"],
+        # Documents written before the token profile have no kind: they are cookie sessions.
+        id=doc["_id"], kind=doc.get("kind") or st.SESSION_COOKIE, token_hash=doc["tokenHash"], user_id=doc["userId"], created_at=doc["createdAt"],
         last_seen_at=doc["lastSeenAt"], idle_expires_at=doc["idleExpiresAt"],
         absolute_expires_at=doc["absoluteExpiresAt"], revoked_at=doc.get("revokedAt"),
         revoked_reason=doc.get("revokedReason"), ip_address=doc.get("ipAddress"), user_agent=doc.get("userAgent"),
@@ -134,6 +140,7 @@ class MongoStore(Store):
         self.users = db[USERS]
         self.sessions = db[SESSIONS]
         self.tokens = db[TOKENS]
+        self.refresh_tokens = db[REFRESH_TOKENS]
         self.roles = db[ROLES]
         self.events = db[EVENTS]
 
@@ -208,7 +215,7 @@ class MongoStore(Store):
     def create_session(self, session: SessionRecord) -> None:
         self.sessions.insert_one(
             {
-                "_id": session.id, "tokenHash": session.token_hash, "userId": session.user_id,
+                "_id": session.id, "kind": session.kind, "tokenHash": session.token_hash, "userId": session.user_id,
                 "createdAt": session.created_at, "lastSeenAt": session.last_seen_at,
                 "idleExpiresAt": session.idle_expires_at, "absoluteExpiresAt": session.absolute_expires_at,
                 "revokedAt": None, "revokedReason": None, "ipAddress": session.ip_address,
@@ -326,6 +333,32 @@ class MongoStore(Store):
         return self.users.count_documents({"state": "active", "roles.name": role})
 
     # audit
+    # refresh tokens (token profile)
+    def create_refresh_token(self, token: RefreshTokenRecord) -> None:
+        self.refresh_tokens.insert_one(
+            {
+                "_id": token.id, "sessionId": token.session_id, "tokenHash": token.token_hash,
+                "createdAt": token.created_at, "usedAt": token.used_at,
+            }
+        )
+
+    def find_refresh_token(self, token_hash: str) -> RefreshTokenRecord | None:
+        doc = self.refresh_tokens.find_one({"tokenHash": token_hash})
+        if doc is None:
+            return None
+        return RefreshTokenRecord(
+            id=doc["_id"], session_id=doc["sessionId"], token_hash=doc["tokenHash"],
+            created_at=doc["createdAt"], used_at=doc.get("usedAt"),
+        )
+
+    def consume_refresh_token(self, token_id: str, at: datetime) -> bool:
+        # A conditional update: of concurrent refreshes exactly one succeeds (JWT-REFRESH-003).
+        result = self.refresh_tokens.update_one({"_id": token_id, "usedAt": None}, {"$set": {"usedAt": at}})
+        return result.modified_count == 1
+
+    def use_session_refresh_tokens(self, session_id: str, at: datetime) -> None:
+        self.refresh_tokens.update_many({"sessionId": session_id, "usedAt": None}, {"$set": {"usedAt": at}})
+
     def record_event(self, event: EventRecord) -> None:
         self.events.insert_one(
             {
