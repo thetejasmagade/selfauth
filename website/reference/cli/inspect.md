@@ -85,6 +85,9 @@ It checks:
 | Error | The configuration is invalid |
 | Error | `.env` is not ignored by git |
 | Error | `.env` exists but `SELFAUTH_APP_BASE_URL` is missing |
+| Error | [Access tokens](/reference/access-tokens) are on but `SELFAUTH_TOKEN_SIGNING_KEY` is missing (in `.env` or the environment), isn't a private key, doesn't match the algorithm or is too weak: the server would refuse to start |
+| Error | `SELFAUTH_TOKEN_SIGNING_KEY_PREVIOUS` is the same key as the current one, or is invalid |
+| Error | `tokens.issuer` is an `http://` address and `NODE_ENV` or `APP_ENV` is `production` (a note in development) |
 | Warning | `registration.revealExistingEmail` or `signInAfterRegistration` is on |
 | Warning | `emailVerification.mode` is not `required` |
 | Warning | `sessions.cookie.secure` is `false`, or `sameSite` is `none` |

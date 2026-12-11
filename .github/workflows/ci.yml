@@ -351,7 +351,7 @@ jobs:
         run: pnpm --filter @selfauth/playground-gin conformance
 
   generated-gin-project:
-    name: Generated Gin project (${{ matrix.database }}, ${{ matrix.frontend }})
+    name: Generated Gin project (${{ matrix.database }}, ${{ matrix.frontend }}${{ matrix.tokens && ', tokens' || '' }})
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -372,6 +372,8 @@ jobs:
           - { database: postgresql, frontend: react }
           - { database: sqlite, frontend: react }
           - { database: memory, frontend: next }
+          # The token profile on (init --tokens, a key from `selfauth keys generate`, the token round trip).
+          - { database: postgresql, frontend: none, tokens: true }
     services:
       postgres:
         image: postgres:16
@@ -387,6 +389,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
+      SMOKE_TOKENS: ${{ matrix.tokens && '1' || '' }}
       SMOKE_DATABASE_URL: ${{ matrix.database == 'mysql' && 'mysql://root:root@127.0.0.1:3306/smoke' || matrix.database == 'mongodb' && 'mongodb://127.0.0.1:27017/smoke' || 'postgresql://selfauth:selfauth@localhost:5432/smoke' }}
     steps:
       - uses: actions/checkout@v7
@@ -546,7 +549,7 @@ jobs:
         run: pnpm --filter @selfauth/playground-flask conformance
 
   generated-flask-project:
-    name: Generated Flask project (${{ matrix.database }}, ${{ matrix.frontend }})
+    name: Generated Flask project (${{ matrix.database }}, ${{ matrix.frontend }}${{ matrix.tokens && ', tokens' || '' }})
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -567,6 +570,8 @@ jobs:
           - { database: postgresql, frontend: react }
           - { database: sqlite, frontend: react }
           - { database: sqlite, frontend: next }
+          # The token profile on (init --tokens, a key from `selfauth keys generate`, the token round trip).
+          - { database: mongodb, frontend: none, tokens: true }
     services:
       postgres:
         image: postgres:16
@@ -582,6 +587,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
+      SMOKE_TOKENS: ${{ matrix.tokens && '1' || '' }}
       SMOKE_DATABASE_URL: ${{ matrix.database == 'mysql' && 'mysql://root:root@127.0.0.1:3306/smoke' || matrix.database == 'mongodb' && 'mongodb://127.0.0.1:27017/smoke' || 'postgresql://selfauth:selfauth@localhost:5432/smoke' }}
     steps:
       - uses: actions/checkout@v7
@@ -621,7 +627,7 @@ jobs:
         run: scripts/smoke-flask.sh ${{ matrix.database }} ${{ matrix.frontend }}
 
   generated-next-project:
-    name: Generated Next.js project (${{ matrix.backend }}, ${{ matrix.database }}, ${{ matrix.frontend }})
+    name: Generated Next.js project (${{ matrix.backend }}, ${{ matrix.database }}, ${{ matrix.frontend }}${{ matrix.tokens && ', tokens' || '' }})
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -643,6 +649,8 @@ jobs:
           - { backend: next, database: memory, frontend: vue }
           - { backend: express, database: memory, frontend: next }
           - { backend: fastify, database: sqlite, frontend: next }
+          # The token profile on (init --tokens, a key from `selfauth keys generate`, the token round trip).
+          - { backend: next, database: postgresql, frontend: next, tokens: true }
     services:
       postgres:
         image: postgres:16
@@ -658,6 +666,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
+      SMOKE_TOKENS: ${{ matrix.tokens && '1' || '' }}
       SMOKE_DATABASE_URL: ${{ matrix.database == 'mysql' && 'mysql://root:root@127.0.0.1:3306/smoke' || matrix.database == 'mongodb' && 'mongodb://127.0.0.1:27017/smoke' || 'postgresql://selfauth:selfauth@localhost:5432/smoke' }}
       SMOKE_MYSQL_URL: mysql://root:root@127.0.0.1:3306/smoke
       SMOKE_MONGODB_URL: mongodb://127.0.0.1:27017/smoke
@@ -694,7 +703,7 @@ jobs:
         run: scripts/smoke-next.sh ${{ matrix.database }} ${{ matrix.frontend }} ${{ matrix.backend }}
 
   generated-project:
-    name: Generated project (${{ matrix.backend || 'express' }}, ${{ matrix.database }}, ${{ matrix.mode }})
+    name: Generated project (${{ matrix.backend || 'express' }}, ${{ matrix.database }}, ${{ matrix.mode }}${{ matrix.tokens && ', tokens' || '' }})
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -724,6 +733,9 @@ jobs:
           - { backend: fastify, database: memory, mode: add }
           # No SelfAuth tooling at all: templates/express copied by hand, plain npm + Prisma.
           - { database: postgresql, mode: manual }
+          # The token profile on (init --tokens, a key from `selfauth keys generate`, the token round trip).
+          - { database: postgresql, mode: none, tokens: true }
+          - { backend: fastify, database: mysql, mode: react, tokens: true }
     services:
       postgres:
         image: postgres:16
@@ -739,6 +751,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
+      SMOKE_TOKENS: ${{ matrix.tokens && '1' || '' }}
       SMOKE_DATABASE_URL: postgresql://selfauth:selfauth@localhost:5432/smoke
       SMOKE_MYSQL_URL: mysql://root:root@127.0.0.1:3306/smoke
       SMOKE_MONGODB_URL: mongodb://127.0.0.1:27017/smoke

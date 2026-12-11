@@ -45,9 +45,10 @@ SvelteKit, Remix and AdonisJS, and adding SelfAuth to an existing Next.js app
 (new Next.js projects are supported). Other languages: Ruby, PHP,
 Java and Rust. Databases other than PostgreSQL, MySQL, SQLite and MongoDB, and ORMs
 other than Prisma and Mongoose (TypeORM, Sequelize, Drizzle, Knex, MikroORM). Authentication methods: OAuth,
-social login, magic links, passkeys, MFA and JWT access tokens. The
-specification describes some of these as optional capabilities. The
-generator does not produce them yet.
+social login, magic links, passkeys and MFA. The specification describes some of
+these as optional capabilities. The generator does not produce them yet. (JWT
+access tokens for clients that aren't browsers are supported, as an optional
+token profile: `selfauth init --tokens`.)
 
 When the stack is unsupported, report:
 

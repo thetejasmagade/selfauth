@@ -43,6 +43,7 @@ npx selfauth --version
 | [`diff [dir]`](./upgrade#selfauth-diff) | Show what a newer version would change | no |
 | [`upgrade [dir]`](./upgrade#selfauth-upgrade) | Update generated files you have not edited | yes |
 | [`db status\|plan\|migrate\|validate\|rollback\|generate`](./db) | Review and apply database migrations | database |
+| [`keys generate`](./keys) | Print a new signing key for access tokens | no (prints it) |
 | [`skill install [dir]`](./skill) | Install the agent skill for Claude Code, Codex or Cursor | yes |
 
 Ask any command for help:

@@ -25,6 +25,7 @@ selfauth add [dir] [options]
 | `--src <dir>` | a path inside the project | found from the file that creates your app | Files go to `<dir>/selfauth/`. `..` and absolute paths are refused |
 | `--permissions <list>` | comma-separated | none | Your permissions |
 | `--app-base-url <url>` | an `http(s)` address | `http://localhost:5173` | Frontend address for email links |
+| `--tokens` | – | – | Turn on [access tokens](/reference/access-tokens) in the generated configuration. Then add the key with [`selfauth keys generate`](./keys) |
 | `--allow-existing-auth` | – | – | Continue although other auth packages are installed (for a gradual migration) |
 | `-y`, `--yes` | – | – | Do not ask |
 | `--dry-run` | – | – | Show the plan only |

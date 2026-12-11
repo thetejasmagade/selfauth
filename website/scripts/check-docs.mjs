@@ -68,6 +68,7 @@ const cliText = [
   "reference/cli/upgrade.md",
   "reference/cli/db.md",
   "reference/cli/skill.md",
+  "reference/cli/keys.md",
 ]
   .map(text)
   .join("\n");

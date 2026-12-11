@@ -167,7 +167,7 @@
     {
       "path": "test/auth.smoke.test.ts",
       "template": "fastify:packages/cli/template-variants/smoke.fastify.test.ts",
-      "sha256": "9fe104ed5bcf70ef89e2fc70dc5c2e7a1c020b7bdfcd54c70470d167614e7526"
+      "sha256": "17a85cbeb81f81ed943af117cfa05f27e24f4fb6521cd2d547d1178fee6ea8c9"
     },
     {
       "path": "src/routes/index.ts",

@@ -155,6 +155,7 @@ const sidebar: DefaultTheme.Sidebar = [
       { text: "detect, list, doctor, validate", link: "/reference/cli/inspect" },
       { text: "diff and upgrade", link: "/reference/cli/upgrade" },
       { text: "db", link: "/reference/cli/db" },
+      { text: "keys", link: "/reference/cli/keys" },
       { text: "skill", link: "/reference/cli/skill" },
       { text: "Configuration file", link: "/reference/config-file" },
       { text: "Environment variables", link: "/reference/environment" },

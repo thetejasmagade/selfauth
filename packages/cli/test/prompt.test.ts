@@ -1,4 +1,4 @@
-import { mkdtemp, readdir } from "node:fs/promises";
+import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -174,6 +174,7 @@ describe("selfauth init questions", () => {
       "memory",
       "vue",
       "orders.view,orders.create",
+      false, // tokens
       false, // npm install
     ]);
     const { code, out } = await run(dir, { dryRun: true, prompter });
@@ -183,6 +184,7 @@ describe("selfauth init questions", () => {
       "Which database?",
       "Which frontend?",
       "Application permissions, comma-separated (e.g. orders.view,orders.create; Enter for none)",
+      "Will mobile apps or other services call this API? (adds JWT access tokens)",
       "Run npm install after creating the files?",
     ]); // a dry run stops before the final confirmation
     expect(out).toContain("Fastify + in-memory store + vue in client/");
@@ -190,7 +192,7 @@ describe("selfauth init questions", () => {
 
   it("does not ask what a flag already answered", async () => {
     const dir = await empty();
-    const { prompter, asked } = scripted(["none", "", "http://localhost:3000", false]);
+    const { prompter, asked } = scripted(["none", "", false, "http://localhost:3000", false]);
     const { out } = await run(dir, {
       dryRun: true,
       prompter,
@@ -213,6 +215,7 @@ describe("selfauth init questions", () => {
       "memory",
       "none",
       "",
+      false,
       "http://localhost:5173",
       false,
     ]);
@@ -260,6 +263,7 @@ describe("selfauth init questions", () => {
       "memory",
       "none",
       "",
+      false,
       "http://localhost:5173",
       false,
       false,
@@ -268,6 +272,48 @@ describe("selfauth init questions", () => {
     expect(code).toBe(1);
     expect(out).toContain("Cancelled. Nothing written.");
     await expect(readdir(dir)).rejects.toThrow();
+  });
+
+  it("asks about access tokens (default no) and turns the profile on for a yes", async () => {
+    const dir = await empty();
+    const { prompter, asked } = scripted([
+      "flask",
+      "sqlite",
+      "none",
+      "",
+      true, // tokens
+      "http://localhost:5173",
+      true, // create
+    ]);
+    const { code, out } = await run(dir, { prompter });
+    expect(code).toBe(0);
+    expect(asked).toContain(
+      "Will mobile apps or other services call this API? (adds JWT access tokens)",
+    );
+    const config = JSON.parse(await readFile(join(dir, "selfauth.config.json"), "utf8"));
+    expect(config.authentication.tokens).toMatchObject({
+      enabled: true,
+      algorithm: "ES256",
+      issuer: "http://localhost:3000",
+      audience: "app",
+    });
+    expect(await readFile(join(dir, ".env.example"), "utf8")).toContain(
+      "# SELFAUTH_TOKEN_SIGNING_KEY=",
+    );
+    expect(out).toContain("npx selfauth keys generate >> .env");
+  });
+
+  it("--tokens answers the question", async () => {
+    const { prompter, asked } = scripted(["none", "", "http://localhost:3000", false]);
+    const { out } = await run(await empty(), {
+      dryRun: true,
+      prompter,
+      backend: "express",
+      database: "memory",
+      tokens: true,
+    });
+    expect(asked.some((q) => q.includes("mobile apps"))).toBe(false);
+    expect(out).toContain("access tokens on");
   });
 
   it("rejects a bad flag before asking anything", async () => {

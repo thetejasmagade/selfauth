@@ -160,6 +160,14 @@ export async function fileDrift(dir: string, manifest: Manifest): Promise<FileDr
   return drift;
 }
 
+/** A value in matching single or double quotes, without them (as dotenv and Node read it). */
+function unquote(value: string): string {
+  return value.length >= 2 && value[0] === value.at(-1) && (value[0] === "'" || value[0] === '"')
+    ? value.slice(1, -1)
+    : value;
+}
+
+/** The variables of a .env file: `KEY=value` lines, comments skipped, quotes removed. */
 export function readEnvFile(dir: string, name: string): Promise<Record<string, string>> {
   const path = join(dir, name);
   if (!existsSync(path)) return Promise.resolve({});
@@ -169,7 +177,13 @@ export function readEnvFile(dir: string, name: string): Promise<Record<string, s
         .split("\n")
         .map((l) => l.trim())
         .filter((l) => l && !l.startsWith("#") && l.includes("="))
-        .map((l) => [l.slice(0, l.indexOf("=")).trim(), l.slice(l.indexOf("=") + 1).trim()]),
+        .map((l) => [
+          l
+            .slice(0, l.indexOf("="))
+            .trim()
+            .replace(/^export\s+/, ""),
+          unquote(l.slice(l.indexOf("=") + 1).trim()),
+        ]),
     ),
   );
 }

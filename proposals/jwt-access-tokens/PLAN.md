@@ -178,7 +178,23 @@ cases on memory, PostgreSQL, MySQL, SQLite and MongoDB.
 
 Done when: Flask claims `tokens` on every store.
 
-## PR 6 — CLI and generated projects
+## PR 6 — CLI and generated projects (done)
+
+Landed as outlined, with these changes. No dependency is added: the three cores already sign with
+`node:crypto`, the Go standard library and `cryptography` (decision 7), and the token code and its
+migration are in every generated project, off until `authentication.tokens.enabled` is set. So
+`--tokens` writes only the configuration (issuer `http://localhost:3000`, the development address of
+every generated API; audience the project name) and a commented placeholder in `.env.example`: a set
+but empty variable would stop `>> .env` from working with the Flask loader, which keeps the first
+definition. `selfauth upgrade` brings the token code and migration into an older project like any
+other template change. The key checks (missing, wrong algorithm, too weak, previous equal to
+current, `http://` issuer with `NODE_ENV` or `APP_ENV` `production`) are in `doctor`, which reads
+`.env` and the environment; `validate` keeps checking the schema, which already requires `issuer`
+and `audience` when the profile is on. `keys generate` prints a 3072-bit key for RS256, and every
+line it prints is valid in `.env`. The generated TypeScript tests create a throwaway key and run a
+token round trip when the profile is on (skipped when off); the Go and Flask projects already ship
+their token tests. `scripts/smoke-tokens.sh` holds the round trip the four smoke scripts run with
+`SMOKE_TOKENS=1`, after checking that `doctor` flags the missing key.
 
 - `selfauth init --tokens` and a wizard question ("Will mobile apps or other services call this
   API?", default no). With it: `authentication.tokens` in `selfauth.config.json`, the two variables

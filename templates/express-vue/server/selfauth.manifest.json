@@ -167,7 +167,7 @@
     {
       "path": "test/auth.smoke.test.ts",
       "template": "express:packages/cli/template-variants/smoke.test.ts",
-      "sha256": "a3747f95489faab6c9a3a0cac4ff74b76c933aad7dc1a76d1f3acf452f4f27e9"
+      "sha256": "a563aec15e2346ce5f6c3ff50de5a8e0bc31fcadd8a6aee010182c9f03c2b9a9"
     },
     {
       "path": "src/routes/index.ts",

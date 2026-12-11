@@ -39,6 +39,8 @@ expect() { # expect <label> <haystack> <needle>
   if [[ "$2" != *"$3"* ]]; then echo "FAIL $1: expected '$3' in: $2"; exit 1; fi
   echo "ok   $1"
 }
+# SMOKE_TOKENS=1: the token profile on (init --tokens, a signing key, the token round trip).
+source "$REPO/scripts/smoke-tokens.sh"
 
 if [[ "$MODE" == "add" || "$MODE" == "add-layout" ]]; then
   step "existing $BACKEND app + selfauth add ($DB, $MODE)"
@@ -65,7 +67,7 @@ if [[ "$MODE" == "add" || "$MODE" == "add-layout" ]]; then
   if [[ "$MODE" == "add-layout" ]]; then
     expect "detect finds the source folder" "$(skill detect-project.ts .)" "server/selfauth/"
   fi
-  node "$CLI" add . --database "$DB" --yes --install > add.log
+  node "$CLI" add . --database "$DB" "${TOKENS_FLAG[@]}" --yes --install > add.log
   expect "files are under $SRC/selfauth" "$(ls "$SRC/selfauth")" "setup.ts"
   if [[ "$MODE" == "add-layout" ]]; then test ! -e src; fi
   cat add.log | sed -n '/Finish the integration/,$p'
@@ -92,14 +94,14 @@ else
   step "selfauth init ($BACKEND, $DB, frontend: $MODE)"
   node "$CLI" skill install "$APP" --agent claude > /dev/null
   expect "skill recommends init" "$(skill detect-project.ts "$APP")" "**Recommendation: init**"
-  node "$CLI" init "$APP" --backend "$BACKEND" --database "$DB" --frontend "$MODE" --permissions orders.view,orders.create --yes > /dev/null
+  node "$CLI" init "$APP" --backend "$BACKEND" --database "$DB" --frontend "$MODE" --permissions orders.view,orders.create "${TOKENS_FLAG[@]}" --yes > /dev/null
   cd "$APP"
   echo "generated $(find . -type f | wc -l) files"
 
   step "npm install, typecheck, build"
   npm install --no-audit --no-fund --loglevel=error
   npm run -s typecheck
-  expect "the generated project's own tests pass" "$(npm test 2>&1)" "# pass 6"
+  expect "the generated project's own tests pass" "$(npm test 2>&1)" "# pass $((6 + TOKEN_TESTS))"
   npm run -s build
   if [[ "$MODE" != "none" ]]; then
     step "full-stack ($MODE): two packages in one workspace, built by the root scripts"
@@ -165,6 +167,10 @@ fi
 
 if [[ "$MODE" != "manual" ]]; then
   step "selfauth doctor"
+  if [[ "${SMOKE_TOKENS:-}" == 1 ]]; then
+    expect_doctor_flags_missing_key
+    node "$CLI" keys generate >> "$ENVFILE"
+  fi
   node "$CLI" doctor
 fi
 
@@ -203,8 +209,16 @@ if [[ "$MODE" != "manual" ]]; then
   expect "skill reports SelfAuth installed" "$(skill detect-project.ts .)" "**Recommendation: upgrade**"
 fi
 
+if [[ "${SMOKE_TOKENS:-}" == 1 ]]; then
+  if [[ "$MODE" == "add" || "$MODE" == "add-layout" ]]; then
+    token_round_trip /api/account "\"email\":\"$EMAIL\""
+  else
+    token_round_trip /api/hello "\"hello\":\"$EMAIL\""
+  fi
+fi
+
 step "CSRF and logout"
 expect "CSRF enforced" "$(curl -s -b jar -X POST "localhost:$PORT/auth/logout-all")" CSRF_FAILED
 expect logout "$(curl "${H[@]}" -o /dev/null -w '%{http_code}' -X POST "localhost:$PORT/auth/logout")" 204
 expect "signed out" "$(curl "${H[@]}" "localhost:$PORT/auth/me")" UNAUTHENTICATED
-echo -e "\nGenerated $DB project ($MODE): all checks passed."
+echo -e "\nGenerated $DB project ($MODE${SMOKE_TOKENS:+, tokens}): all checks passed."
