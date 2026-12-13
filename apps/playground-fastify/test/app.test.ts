@@ -47,6 +47,51 @@ describe("Fastify playground app", async () => {
     expect(JSON.stringify(res.body)).not.toMatch(/SyntaxError|Unexpected token|at /);
   });
 
+  it("answers an undecodable URL with the error envelope (ERR-FORMAT-001)", async () => {
+    const res = await app.inject({ method: "GET", url: "/auth/%zz" });
+    expect(res.statusCode).toBe(400);
+    expect(res.headers["cache-control"]).toBe("no-store");
+    expect(res.json()).toEqual({
+      error: {
+        code: "VALIDATION_FAILED",
+        message: "Malformed request URL.",
+        requestId: res.headers["x-request-id"],
+      },
+    });
+    expect(res.body).not.toContain("FST_ERR");
+  });
+
+  it("answers an over-long path parameter with NOT_FOUND", async () => {
+    const t = await buildTestApp({ mount: (a) => a.get("/items/:id", async () => ({})) });
+    const res = await t.app.inject({ method: "GET", url: `/items/${"a".repeat(200)}` });
+    expect(res.statusCode).toBe(404);
+    expect(res.json().error).toMatchObject({
+      code: "NOT_FOUND",
+      requestId: res.headers["x-request-id"],
+    });
+  });
+
+  it("treats a body Fastify can't read as the client's error, not a server failure", async () => {
+    const t = await buildTestApp();
+    const res = await t.app.inject({
+      method: "POST",
+      url: "/auth/login",
+      headers: {
+        "content-type": "application/json",
+        "x-selfauth-csrf": "1",
+        "content-length": "5",
+      },
+      payload: "{}",
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe("VALIDATION_FAILED");
+    expect(t.logs.lines.join("\n")).not.toContain("unhandled error");
+  });
+
+  it("keeps Node's limit on how long a request may take to arrive", () => {
+    expect(app.server.requestTimeout).toBe(300_000);
+  });
+
   it("hides internals of unexpected errors and redacts the server log (SEC-LOG-002)", async () => {
     const t = await buildTestApp({
       mount: (a) =>

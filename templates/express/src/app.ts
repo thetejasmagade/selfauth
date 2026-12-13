@@ -73,6 +73,18 @@ export function createApp({ env, config, auth, logger, mount }: AppOptions): exp
       res.status(400).json(envelope("VALIDATION_FAILED", "Malformed JSON body.", id));
       return;
     }
+    // Any other body the parser refused (an unsupported charset or encoding, a broken gzip
+    // stream) is the client's error, not a server failure.
+    const status = (error as { status?: unknown } | null)?.status;
+    const zlib = (error as { code?: unknown } | null)?.code; // a body that won't decompress
+    const unreadable =
+      (typeof type === "string" && typeof status === "number" && status >= 400 && status < 500) ||
+      zlib === "Z_DATA_ERROR" ||
+      zlib === "Z_BUF_ERROR";
+    if (unreadable) {
+      res.status(400).json(envelope("VALIDATION_FAILED", "The request could not be read.", id));
+      return;
+    }
     // Never expose internals (SEC-LOG-002); details go to the server log only, redacted.
     logger?.log("error", "unhandled error", { requestId: id, error });
     if (!logger && env.nodeEnv !== "test") {

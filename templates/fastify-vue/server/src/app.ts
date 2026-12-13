@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
-import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
-import type { SelfAuthConfig } from "./auth/types.ts";
+import Fastify, {
+  type FastifyInstance,
+  type FastifyReply,
+  type FastifyServerOptions,
+} from "fastify";
+import type { ErrorCode, SelfAuthConfig } from "./auth/types.ts";
 import type { Auth } from "./auth/index.ts";
 import type { Logger } from "./auth/core/logger.ts";
 import type { Env } from "./config/env.ts";
@@ -35,6 +39,24 @@ export function createApp({ env, config, auth, logger, mount }: AppOptions): Fas
     genReqId: () => randomUUID(),
     requestIdHeader: false,
     routerOptions: { ignoreTrailingSlash: true },
+    // Node's own limit for receiving a whole request; Fastify turns it off (0) unless it is set.
+    requestTimeout: 300_000,
+    // Errors raised before any hook runs (a URL that can't be decoded, an over-long path
+    // parameter) still get the error envelope and a request id (ERR-FORMAT-001).
+    frameworkErrors: (error, req, reply) => {
+      const id = getRequestId(req);
+      const [status, code, message]: [number, ErrorCode, string] =
+        error.code === "FST_ERR_MAX_PARAM_LENGTH"
+          ? [404, "NOT_FOUND", "Not found."]
+          : error.code === "FST_ERR_BAD_URL"
+            ? [400, "VALIDATION_FAILED", "Malformed request URL."]
+            : [500, "INTERNAL_ERROR", "Internal server error."];
+      void (reply as FastifyReply)
+        .code(status)
+        .header("X-Request-Id", id)
+        .header("Cache-Control", "no-store")
+        .send(envelope(code, message, id));
+    },
   });
 
   app.addHook("onRequest", async (req, reply) => {
@@ -87,6 +109,20 @@ export function createApp({ env, config, auth, logger, mount }: AppOptions): Fas
       return reply
         .code(400)
         .send(envelope("VALIDATION_FAILED", "Content-Type must be application/json.", id));
+    }
+    // Any other request Fastify itself refused (a bad Content-Length, an unreadable body) is the
+    // client's error, not a server failure.
+    const status = (error as { statusCode?: unknown } | null)?.statusCode;
+    if (
+      typeof code === "string" &&
+      code.startsWith("FST_ERR_") &&
+      typeof status === "number" &&
+      status >= 400 &&
+      status < 500
+    ) {
+      return reply
+        .code(400)
+        .send(envelope("VALIDATION_FAILED", "The request could not be read.", id));
     }
     // Never expose internals (SEC-LOG-002); details go to the server log only, redacted.
     logger?.log("error", "unhandled error", { requestId: id, error });

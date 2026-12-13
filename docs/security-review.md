@@ -80,6 +80,33 @@ redirects, token handling in the frontends, and generator path traversal.
 | Security review | This document, plus an independent audit before 1.0. |
 | Concurrency | Conformance cases fire parallel requests at one-time tokens and at the login and password-change limits. |
 
+## Fastify production-profile review (2026-12)
+
+Before Fastify claimed the production profile on PostgreSQL, its adapter was compared with the
+Express one, which already claimed it. The core, the stores, the configuration and the
+environment loading are the same files in both apps. The review covered what differs: the app
+setup (`apps/playground-fastify/src/app.ts`), the binding (`src/auth/fastify`), the server, and
+the `selfauth add` setup. The same 40 unusual requests went to both apps in production mode: bad
+and encoded URLs, trailing slashes, CORS preflights, other HTTP methods, malformed and odd bodies,
+wrong content types, duplicate headers, spoofed `X-Forwarded-For` and `X-Request-Id`. The answers
+were then compared.
+
+| # | Finding | Severity | Resolution |
+| --- | --- | --- | --- |
+| R1 | A URL Fastify could not decode (`/auth/%zz`) or an over-long path parameter got Fastify's own error body, with no request id and no `Cache-Control: no-store`, before any SelfAuth hook ran (ERR-FORMAT-001). | Low | `frameworkErrors` answers both with the error envelope: `400 VALIDATION_FAILED` and `404 NOT_FOUND`. Tests in `apps/playground-fastify/test/app.test.ts`. |
+| R2 | Fastify sets `requestTimeout` to 0, which turns off Node's 300-second limit on receiving a request. A Fastify server was easier to tie up with slow uploads than an Express one. | Low | The app and `selfAuthServerOptions()` (for `selfauth add`) set it back to 300 seconds. |
+| R3 | Requests Fastify itself refused (a wrong `Content-Length`, for example) were answered `500 INTERNAL_ERROR` and logged as server errors. | Informational | `400 VALIDATION_FAILED`, not logged as an error. The same flaw on Express (an unsupported charset, a body that won't decompress) is fixed the same way. |
+| R4 | `selfauth add --tokens` (Express and Fastify) wrote a setup that never passed `SELFAUTH_TOKEN_SIGNING_KEY` to SelfAuth, so the app refused to start even with the key set. CI ran `add` without tokens only. | Medium (availability; fails closed) | Both setups pass the keys. CI now runs `add --tokens` on both backends; it failed with JWT-KEY-002 before the fix. |
+
+Found equal on both: CSRF (header and origin checks, duplicate headers, cross-site and `null`
+origins), CORS (allow-list only, no reflection), cookie flags, error bodies with no internals in
+production, request ids never read from a header, forwarding headers ignored unless
+`http.trustProxy` is set (a hop count means the same on both), body limits, and the shared
+PostgreSQL rate-limit store. Remaining differences, none with a security effect: Fastify matches
+`/auth/%6De` as `/auth/me` where Express answers 404; Fastify refuses a body without
+`Content-Type: application/json` where Express ignores it; Express answers `OPTIONS` on a route
+with its methods where Fastify answers 404.
+
 ## Token profile (2026-12)
 
 The JWT access-token profile ([TOKEN_PROFILE.md](../packages/spec/specs/TOKEN_PROFILE.md),

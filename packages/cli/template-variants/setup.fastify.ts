@@ -21,7 +21,8 @@ export interface SelfAuth {
 /**
  * Options Fastify only accepts when the app is created: pass them to `Fastify({ ... })` so the
  * server honours the SelfAuth configuration (SEC-HTTP-003 body limit, SEC-RATE-005 trusted
- * proxies, SEC-LOG-003 request ids that are never read from a header).
+ * proxies, SEC-LOG-003 request ids that are never read from a header) and keeps a time limit on
+ * receiving a request.
  */
 export function selfAuthServerOptions() {
   const { http } = baseConfig;
@@ -33,6 +34,8 @@ export function selfAuthServerOptions() {
         ? (_address: string, hop: number) => hop < trustProxy
         : trustProxy,
     requestIdHeader: false as const,
+    // Node's own limit for receiving a whole request; Fastify turns it off (0) unless it is set.
+    requestTimeout: 300_000,
   };
 }
 
@@ -63,6 +66,8 @@ export async function setupSelfAuth(app: FastifyInstance): Promise<SelfAuth> {
     ...(rateLimitStore ? { rateLimitStore } : {}),
     ...(env.csrfSecret ? { csrfSecret: env.csrfSecret } : {}),
     ...(env.csrfSecretPrevious ? { csrfSecretPrevious: env.csrfSecretPrevious } : {}),
+    tokenSigningKey: env.tokenSigningKey,
+    tokenSigningKeyPrevious: env.tokenSigningKeyPrevious,
   });
 
   // JSON only; an empty body is fine (logout, for example). A malformed one is a 400. Fastify

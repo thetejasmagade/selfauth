@@ -132,7 +132,7 @@
     {
       "path": "src/app.ts",
       "template": "fastify:apps/playground-fastify/src/app.ts",
-      "sha256": "e020511f912a9253e43482986c24a04d1a019121982b5b7bf5a6afccb46d73fa"
+      "sha256": "b6bba152ce98288a3e680ce5c4d8b3da0555641cf8a82c539c976507a663a7ed"
     },
     {
       "path": "src/config/env.ts",

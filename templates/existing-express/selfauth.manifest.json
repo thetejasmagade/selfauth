@@ -197,7 +197,7 @@
     {
       "path": "src/selfauth/setup.ts",
       "template": "express:packages/cli/template-variants/setup.ts",
-      "sha256": "c351ed918aadb954aa6564367084145ef4982705bdcde7f49a8c5f76f6328451"
+      "sha256": "3c1c0f1d1b0ca0de903cdc1ff0a014d15a5b160c0d418291639a070fdf50b525"
     },
     {
       "path": "src/selfauth/config/selfauth.config.ts",
