@@ -47,7 +47,7 @@ export const INTEGRATIONS: Integration[] = [
     kind: "backend",
     id: "next",
     label:
-      "Next.js 16 (App Router route handlers): its own API in the same app, 90/90 conformance cases, authorization level; new projects, as the API alone, with its own pages (`--frontend next`) or with a Vue or React frontend (`selfauth init --backend next`)",
+      "Next.js 16 (App Router route handlers): its own API in the same app, 90/90 conformance cases, production profile on PostgreSQL; new projects, as the API alone, with its own pages (`--frontend next`) or with a Vue or React frontend (`selfauth init --backend next`)",
     production: true,
     add: false,
   },

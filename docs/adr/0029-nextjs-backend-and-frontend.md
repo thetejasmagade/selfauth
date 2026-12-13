@@ -37,8 +37,9 @@ SelfAuth backend (Express, Fastify, Gin, Flask). The core is TypeScript, so unli
   `X-Forwarded-For` only when the request has none. The binding reads the address from that header
   using `http.trustProxy` (a count or CIDRs, counted from the proxy side, never the left), and the
   generated configuration sets it to 1. With `false` the header is ignored and the address is
-  unknown, so the per-address limits share one bucket; the binding logs that at start-up and
-  `doctor` warns. With no proxy at all the header comes from the client and the per-address limits
+  unknown, so the per-address limits share one bucket; the binding logs that at start-up,
+  `doctor` warns, and since the production-profile review (2026-12) a production server refuses
+  to start. Next.js claims the production profile on PostgreSQL since that review. With no proxy at all the header comes from the client and the per-address limits
   can be bypassed (the per-account limits still hold). This is documented in the configuration
   file, the production chapter and the adapter record's limitations.
 - **The forwarded address is normalised.** `proxy.ts` sends the backend one `X-Forwarded-For` entry (the one `SELFAUTH_PROXY_HOPS` from the right, validated as an IP), and generated Express, Fastify, Flask and Gin configurations trust it (`trustProxy` 1, or loopback for Gin), so they don't share one rate-limit bucket by default.

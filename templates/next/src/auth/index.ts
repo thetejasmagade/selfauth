@@ -72,6 +72,15 @@ export function createAuth(options: CreateAuthOptions): Auth {
   if (nodeEnv === "production" && options.appBaseUrl.protocol !== "https:") {
     throw new Error("The application base URL must use https in production (SEC-HTTP-002)");
   }
+  // SEC-RATE-001: route handlers cannot see the connection, so with no trusted proxy every client
+  // would share one per-address rate-limit bucket, and one client could lock everyone out.
+  if (nodeEnv === "production" && config.http.trustProxy === false && !options.socketAddress) {
+    throw new Error(
+      "http.trustProxy must be set in production: Next.js does not expose the connection address, " +
+        "so SelfAuth reads it from X-Forwarded-For. Set it to the number of proxies in front of the " +
+        "app (1 behind a hosting platform or a reverse proxy) (SEC-RATE-001, SEC-RATE-005)",
+    );
+  }
   const clock = options.clock ?? systemClock;
   const hasher = new PasswordHasher(config.authentication.password.hashing);
   const limiter = new RateLimiter(options.rateLimitStore ?? new MemoryRateLimitStore(), clock);

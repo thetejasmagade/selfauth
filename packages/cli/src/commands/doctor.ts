@@ -125,7 +125,7 @@ export async function diagnose(dir: string): Promise<DoctorReport> {
       );
     if (config.adapter.backend === "next" && config.http.trustProxy === false)
       report.warnings.push(
-        "http.trustProxy is false: Next.js route handlers cannot see the connection address, so the per-address rate limits share one bucket. Set it to the number of proxies in front of the app (1 behind a hosting platform or a reverse proxy)",
+        "http.trustProxy is false: Next.js route handlers cannot see the connection address, so the per-address rate limits share one bucket, and the server refuses to start in production. Set it to the number of proxies in front of the app (1 behind a hosting platform or a reverse proxy)",
       );
     if (config.adapter.database === "memory")
       report.warnings.push(
