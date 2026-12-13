@@ -52,7 +52,7 @@
     {
       "path": "src/auth/index.ts",
       "template": "next:apps/playground-next/src/auth/index.ts",
-      "sha256": "37fa5074b698422d4626561c7bc5e9f6ccf7148b5a8c75cd170d7baaa51adbc4"
+      "sha256": "6076d756a0eca6eb446871b017152d5335ea69f2d31630c363ee868df9dd7119"
     },
     {
       "path": "src/auth/core/authorization.ts",

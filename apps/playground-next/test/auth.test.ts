@@ -150,6 +150,7 @@ describe("startup safety", () => {
     mailer: new MemoryMailer(),
     appBaseUrl: new URL(TEST_BASE_URL),
     nodeEnv: "production" as const,
+    socketAddress: () => "127.0.0.1",
     ...overrides,
   });
 
@@ -181,6 +182,21 @@ describe("startup safety", () => {
     expect(() => createAuth(options({ config, csrfSecret: Buffer.alloc(16) }))).toThrow(
       /CSRF secret/,
     );
+  });
+
+  it("refuses to start in production without a client address (SEC-RATE-001)", () => {
+    // Route handlers cannot see the connection: with no trusted proxy and no socket address every
+    // client would share one per-address rate-limit bucket.
+    const config = parseConfig(BASE);
+    expect(config.http.trustProxy).toBe(false);
+    expect(() => createAuth(options({ config, socketAddress: undefined }))).toThrow(
+      /http.trustProxy must be set in production/,
+    );
+    const proxied = parseConfig({ ...BASE, http: { trustProxy: 1 } });
+    expect(() => createAuth(options({ config: proxied, socketAddress: undefined }))).not.toThrow();
+    expect(() =>
+      createAuth(options({ config, socketAddress: undefined, nodeEnv: "development" })),
+    ).not.toThrow();
   });
 
   it("refuses the console mailer in production", () => {

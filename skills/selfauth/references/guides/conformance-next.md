@@ -29,7 +29,7 @@ Optional capability `tokens`: claimed, its 29 cases are included above.
 | memory | Authorization compliant |
 | mongodb | Authorization compliant |
 | mysql | Authorization compliant |
-| postgresql | Authorization compliant |
+| postgresql | Production-profile compliant |
 | sqlite | Authorization compliant |
 
 **No independent security audit has been done.** Production-profile status is self-assessed from the sign-offs below. An outside review is required before 1.0.
@@ -95,11 +95,12 @@ Every mandatory requirement is covered by a case or by another check; the build 
 - MySQL is claimed at authorization level, not production, until its production profile has been reviewed (isolation level, deadlock handling and collation were chosen and tested, not audited).
 - MongoDB is claimed at authorization level, not production, until its production profile has been reviewed. Atomicity uses single-document writes, conditional updates and compare-and-swap, not transactions, so it works on a standalone server and a replica set; no multi-document transaction is relied on.
 - Express 5, Fastify 5, Next.js 16 and the Go (Gin) and Python (Flask) ports are the supported backends.
+- Next.js answers a few requests itself, before SelfAuth runs: an undecodable URL and the TRACE method get a plain-text 500 (no internals), and a path that starts with // gets a redirect.
 - The in-memory store loses data on restart and keeps rate limits per process. It is capped at authorization level and is not for production.
 - Email and password only. No OAuth, social login, MFA or passkeys (optional capabilities, not built).
 - The mailer is a stub: you must implement createMailer() before production, and the server refuses to start in production without one.
-- Route handlers in Next.js cannot see the connection, so the client address comes from X-Forwarded-For and is only as trustworthy as the proxies that set it: set http.trustProxy to the number of proxies in front of the app. With the default (false) the per-address rate limits share one bucket; the per-account limits are unaffected.
-- Production-profile status is not claimed for Next.js yet: the Next.js adapter has had one review pass, by its author. The sign-offs below are self-assessed, and no independent security audit has been done.
+- Route handlers in Next.js cannot see the connection, so the client address comes from X-Forwarded-For and is only as trustworthy as the proxies that set it: set http.trustProxy to the number of proxies in front of the app. With false the per-address rate limits would share one bucket, so the server refuses to start in production; the generated configuration sets 1. Behind no proxy at all the header comes from the client, so the per-address limits can be bypassed (the per-account limits still apply): run Next.js behind a hosting platform or a reverse proxy.
+- Production-profile status is self-assessed from the sign-offs below and the Next.js review in docs/security-review.md (2026-12). No independent security audit has been done.
 
 ## Sign-offs
 

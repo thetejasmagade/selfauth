@@ -208,7 +208,7 @@ databases (Phase 6 CLI).
 ## Next
 
 1. Maintainer: independent security review before 1.0 (docs/security-review.md, "Before 1.0").
-2. Phase 10, continued: more frameworks and languages (NestJS, ...). Each adds its own adapter record and sign-offs. Fastify claims production-profile on PostgreSQL since its review (2026-12); for Next.js, Gin and Flask: a production-profile review. `selfauth add` for an existing Next.js app.
+2. Phase 10, continued: more frameworks and languages (NestJS, ...). Each adds its own adapter record and sign-offs. Fastify and Next.js claim production-profile on PostgreSQL since their reviews (2026-12); for Gin and Flask: a production-profile review. `selfauth add` for an existing Next.js app.
 3. Later: Prisma schema merging for `add`, tests for the `add` layout.
 
 ## Decisions made after Sprint 1 review

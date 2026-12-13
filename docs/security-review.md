@@ -107,6 +107,25 @@ PostgreSQL rate-limit store. Remaining differences, none with a security effect:
 `Content-Type: application/json` where Express ignores it; Express answers `OPTIONS` on a route
 with its methods where Fastify answers 404.
 
+## Next.js production-profile review (2026-12)
+
+The same method as for Fastify. The core, the stores and the configuration are the same files as
+in the Express app; the review covered the binding (`apps/playground-next/src/auth/next`), the
+route files, `src/lib/auth.ts` and the start-up hook. The 40 requests went to a production build
+(`next start`, PostgreSQL) and to Express, and the answers were compared.
+
+| # | Finding | Severity | Resolution |
+| --- | --- | --- | --- |
+| N1 | Route handlers can't see the connection. With `http.trustProxy` set to `false`, every client has the same unknown address, so they all share one per-address rate-limit bucket: 100 login attempts in 15 minutes from anyone would lock everyone out of signing in (SEC-RATE-001). The binding only logged a warning, and `doctor` warned. | Medium (availability) | In production the server refuses to start with `trustProxy` `false` unless the platform supplies the address (`socketAddress`). The generated configuration already sets `1`. Test in `apps/playground-next/test/auth.test.ts`; it failed before the fix. |
+| N2 | Next.js answers a URL it can't decode, and the `TRACE` method, with its own plain-text `500` before any SelfAuth code runs; `//auth/me` gets a `308` redirect. | Informational | Left as is: no internals are exposed, and no application code can intercept them. Listed in the adapter record's limitations. |
+
+Found equal to Express: CSRF (header and origin checks, duplicate headers, cross-site and `null`
+origins), CORS, cookie flags, body limits (streamed, so an oversized body is cut off without being
+buffered), error bodies with no internals, request ids never read from a header, and Node's
+request timeouts (Next.js keeps them). With `trustProxy` 1 and no proxy in front, the visitor
+writes `X-Forwarded-For` and can get around the per-address limits (the per-account limits still
+hold); the production chapter says to run Next.js behind a hosting platform or a reverse proxy.
+
 ## Token profile (2026-12)
 
 The JWT access-token profile ([TOKEN_PROFILE.md](../packages/spec/specs/TOKEN_PROFILE.md),

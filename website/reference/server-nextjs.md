@@ -81,7 +81,7 @@ Next.js route handlers can't see the connection, and Next.js fills in `X-Forward
 | --- | --- |
 | a number *n* | the *n*-th entry counted from the **right** of `X-Forwarded-For`: what the *n*-th proxy from the app appended. Entries to the left, which the visitor can write, are never used |
 | a list of addresses or CIDRs | the first entry from the right that isn't one of those proxies |
-| `false` | unknown: the header is ignored, and the per-address rate limits share one bucket |
+| `false` | unknown: the header is ignored, and the per-address rate limits share one bucket. In production the server refuses to start with `false` |
 
 Anything that isn't an IP address is treated as unknown, so it can never become a rate-limit key. The generated configuration sets `1`. The [production chapter](/next/production#_4-tell-selfauth-how-many-proxies-are-in-front-of-you) says what to set where.
 
