@@ -76,6 +76,11 @@ if [[ "$MODE" == "add" || "$MODE" == "add-layout" ]]; then
   patch -p1 < "$PATCH"
   npx tsc --noEmit
   printf 'NODE_ENV=development\nSELFAUTH_APP_BASE_URL=http://localhost:5173\n' > .env
+  if [[ "${SMOKE_TOKENS:-}" == 1 ]]; then
+    # The app's own tests start SelfAuth from .env, so the signing key goes in before they run.
+    expect_doctor_flags_missing_key
+    node "$CLI" keys generate >> .env
+  fi
   expect "existing tests still pass, plus the new one" "$(npm test 2>&1)" "# pass 4"
   START=(node --env-file=.env "$SRC/server.ts")
 elif [[ "$MODE" == "manual" ]]; then
@@ -167,7 +172,7 @@ fi
 
 if [[ "$MODE" != "manual" ]]; then
   step "selfauth doctor"
-  if [[ "${SMOKE_TOKENS:-}" == 1 ]]; then
+  if [[ "${SMOKE_TOKENS:-}" == 1 && "$MODE" != "add" && "$MODE" != "add-layout" ]]; then
     expect_doctor_flags_missing_key
     node "$CLI" keys generate >> "$ENVFILE"
   fi

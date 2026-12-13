@@ -736,6 +736,9 @@ jobs:
           # The token profile on (init --tokens, a key from `selfauth keys generate`, the token round trip).
           - { database: postgresql, mode: none, tokens: true }
           - { backend: fastify, database: mysql, mode: react, tokens: true }
+          # `selfauth add --tokens` into the existing Express and Fastify apps.
+          - { database: memory, mode: add, tokens: true }
+          - { backend: fastify, database: memory, mode: add, tokens: true }
     services:
       postgres:
         image: postgres:16

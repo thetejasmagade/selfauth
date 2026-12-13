@@ -30,8 +30,9 @@ is the smallest step from there and the most requested.
 - **Conformance is measured, not assumed.** All 87 cases pass on Fastify with the memory store and
   with PostgreSQL. `conformance/adapters/fastify.json` carries the same sign-offs as Express, with
   evidence in the Fastify app (its auth, app and PostgreSQL tests are ports of the Express ones).
-  Fastify claims **authorization** level for both stores. It does not claim production-profile yet:
-  its adapter has had one review pass, by its author. `docs/conformance-fastify.md` is generated
+  Fastify first claimed **authorization** level for both stores. Since the review of 2026-12
+  (docs/security-review.md, "Fastify production-profile review"), it claims **production** on
+  PostgreSQL, like Express; the other stores stay at authorization for the same reasons. `docs/conformance-fastify.md` is generated
   from the record, like the Express matrix.
 - **The spec allows it.** `adapter.backend` is `"express" | "fastify"` in the configuration schema.
   The manifest records `options.backend` (Express when absent), so `upgrade` re-plans from the

@@ -43,7 +43,7 @@ Lists the supported backends, databases and frontends and their status. This is 
 Supported integrations (selfauth init):
 
   Backend    express          Express 5 + TypeScript (reference implementation, 90/90 conformance cases)
-             fastify          Fastify 5 + TypeScript (90/90 conformance cases, authorization level; `selfauth init --backend fastify`)
+             fastify          Fastify 5 + TypeScript (90/90 conformance cases, production profile on PostgreSQL; `selfauth init --backend fastify`)
              gin              Gin (Go): a Go port of the core, 90/90 conformance cases on every database; new projects, with or without a Vue or React frontend (`selfauth init --backend gin`)
   Database   postgresql       PostgreSQL via Prisma 7 (migrations reviewed with `selfauth db plan`)
              mysql            MySQL 8 via Prisma 7 (derived from the PostgreSQL reference; 90/90 conformance cases, authorization level)

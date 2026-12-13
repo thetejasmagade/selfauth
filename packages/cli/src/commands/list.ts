@@ -23,7 +23,7 @@ export const INTEGRATIONS: Integration[] = [
     kind: "backend",
     id: "fastify",
     label:
-      "Fastify 5 + TypeScript (90/90 conformance cases, authorization level; `selfauth init --backend fastify`)",
+      "Fastify 5 + TypeScript (90/90 conformance cases, production profile on PostgreSQL; `selfauth init --backend fastify`)",
     production: true,
     add: true,
   },

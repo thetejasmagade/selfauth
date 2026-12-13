@@ -27,7 +27,7 @@ Optional capability `tokens`: claimed, its 29 cases are included above.
 | memory | Authorization compliant |
 | mongodb | Authorization compliant |
 | mysql | Authorization compliant |
-| postgresql | Authorization compliant |
+| postgresql | Production-profile compliant |
 | sqlite | Authorization compliant |
 
 **No independent security audit has been done.** Production-profile status is self-assessed from the sign-offs below. An outside review is required before 1.0.
@@ -95,7 +95,7 @@ Every mandatory requirement is covered by a case or by another check; the build 
 - The in-memory store loses data on restart and keeps rate limits per process. It is capped at authorization level and is not for production.
 - Email and password only. No OAuth, social login, MFA or passkeys (optional capabilities, not built).
 - The mailer is a stub: you must implement createMailer() before production, and the server refuses to start in production without one.
-- Production-profile status is not claimed for Fastify yet: the Fastify adapter has had one review pass, by its author. The sign-offs below are self-assessed, and no independent security audit has been done.
+- Production-profile status is self-assessed from the sign-offs below and the Fastify review in docs/security-review.md (2026-12). No independent security audit has been done.
 
 ## Sign-offs
 

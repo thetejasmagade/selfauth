@@ -132,7 +132,7 @@
     {
       "path": "src/app.ts",
       "template": "express:apps/playground/src/app.ts",
-      "sha256": "114ca50e487e0efdb63c3d36b14eba2e5968387dd85dd0bacfe779a823f83d9b"
+      "sha256": "b3c6c67bf4f7893e0820f2e19c41448aa5d75dd393252e7663aff68f9754a738"
     },
     {
       "path": "src/config/env.ts",

@@ -39,6 +39,8 @@ export async function setupSelfAuth(app: express.Express): Promise<SelfAuth> {
     ...(rateLimitStore ? { rateLimitStore } : {}),
     ...(env.csrfSecret ? { csrfSecret: env.csrfSecret } : {}),
     ...(env.csrfSecretPrevious ? { csrfSecretPrevious: env.csrfSecretPrevious } : {}),
+    tokenSigningKey: env.tokenSigningKey,
+    tokenSigningKeyPrevious: env.tokenSigningKeyPrevious,
   });
 
   app.set("trust proxy", config.http.trustProxy);

@@ -47,6 +47,24 @@ describe("playground app", async () => {
     expect(JSON.stringify(res.body)).not.toMatch(/SyntaxError|Unexpected token|at /);
   });
 
+  it("treats a body the parser can't read as the client's error, not a server failure", async () => {
+    const t = await buildTestApp();
+    for (const [header, value] of [
+      ["Content-Type", "application/json; charset=latin1"],
+      ["Content-Encoding", "gzip"],
+    ] as const) {
+      const res = await request(t.app)
+        .post("/auth/login")
+        .set("Content-Type", "application/json")
+        .set(header, value)
+        .set("X-SelfAuth-CSRF", "1")
+        .send("{}");
+      expect(res.status, value).toBe(400);
+      expect(res.body.error.code).toBe("VALIDATION_FAILED");
+    }
+    expect(t.logs.lines.join("\n")).not.toContain("unhandled error");
+  });
+
   it("hides internals of unexpected errors and redacts the server log (SEC-LOG-002)", async () => {
     const t = await buildTestApp({
       mount: (a) =>
