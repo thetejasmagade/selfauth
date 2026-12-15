@@ -1,3 +1,5 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { defineConfig, type DefaultTheme } from "vitepress";
 import { withMermaid } from "vitepress-plugin-mermaid";
 
@@ -205,7 +207,17 @@ export default withMermaid(
     cleanUrls: true,
     srcExclude: ["README.md"],
     head: [
-      ["link", { rel: "icon", type: "image/svg+xml", href: `${base}logo.svg` }],
+      // Search engines want a favicon at /favicon.ico and PNGs in multiples of 48 px; browsers
+      // that support it take the SVG.
+      ["link", { rel: "icon", href: `${base}favicon.ico`, sizes: "48x48" }],
+      [
+        "link",
+        { rel: "icon", type: "image/png", href: `${base}favicon-96x96.png`, sizes: "96x96" },
+      ],
+      ["link", { rel: "icon", type: "image/svg+xml", href: `${base}favicon.svg` }],
+      ["link", { rel: "apple-touch-icon", sizes: "180x180", href: `${base}apple-touch-icon.png` }],
+      ["link", { rel: "manifest", href: `${base}site.webmanifest` }],
+      ["meta", { name: "apple-mobile-web-app-title", content: "SelfAuth" }],
       ["meta", { name: "theme-color", content: "#3451b2" }],
       ["meta", { property: "og:site_name", content: "SelfAuth docs" }],
       ["meta", { property: "og:type", content: "website" }],
@@ -279,12 +291,50 @@ export default withMermaid(
       // One canonical URL per page when a public hostname is known.
       if (hostname) {
         const path = pageData.relativePath.replace(/(^|\/)index\.md$/, "$1").replace(/\.md$/, "");
+        const url = `${hostname}${base}${path}`;
         pageData.frontmatter.head ??= [];
-        pageData.frontmatter.head.push([
-          "link",
-          { rel: "canonical", href: `${hostname}${base}${path}` },
-        ]);
+        pageData.frontmatter.head.push(
+          ["link", { rel: "canonical", href: url }],
+          ["meta", { property: "og:url", content: url }],
+        );
+        // The home page names the site, so search results show "SelfAuth" as the site name.
+        if (path === "") {
+          pageData.frontmatter.head.push([
+            "script",
+            { type: "application/ld+json" },
+            JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "WebSite",
+              name: "SelfAuth",
+              alternateName: "SelfAuth docs",
+              url: `${hostname}${base}`,
+            }),
+          ]);
+        }
       }
+    },
+    buildEnd({ outDir }) {
+      // robots.txt points crawlers at the sitemap, which exists only when the address is known.
+      const robots = ["User-agent: *", "Allow: /"];
+      if (hostname) robots.push("", `Sitemap: ${hostname}${base}sitemap.xml`);
+      writeFileSync(join(outDir, "robots.txt"), `${robots.join("\n")}\n`);
+      // llms.txt (llmstxt.org): a plain index of the docs for AI assistants.
+      const link = (path: string) => `${hostname ?? ""}${base}${path.replace(/^\//, "")}`;
+      const lines = [
+        "# SelfAuth",
+        "",
+        "> SelfAuth generates authentication and authorization code inside your own project: sign-up, sign-in, sessions, roles and permissions, as code you own. Express, Fastify, Next.js, Gin and Flask; PostgreSQL, MySQL, SQLite and MongoDB.",
+        "",
+      ];
+      const walk = (items: DefaultTheme.SidebarItem[]): string[] =>
+        items.flatMap((item) => [
+          ...(item.link ? [`- [${item.text}](${link(item.link)})`] : []),
+          ...walk(item.items ?? []),
+        ]);
+      for (const section of sidebar as DefaultTheme.SidebarItem[]) {
+        lines.push(`## ${section.text}`, "", ...walk(section.items ?? []), "");
+      }
+      writeFileSync(join(outDir, "llms.txt"), lines.join("\n"));
     },
     transformHead({ pageData }) {
       const fm = pageData.frontmatter as Record<string, unknown>;
