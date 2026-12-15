@@ -222,7 +222,7 @@
     {
       "path": "package.json",
       "template": "rendered:package.json",
-      "sha256": "56024169e290462c4884c94bddc31e54b49b19a06542561ab1b2ab5dda9c8258"
+      "sha256": "0a04fd71300fb9156c0b64ff932d3fda4f761e2b1244c9455c9056c79be3807a"
     },
     {
       "path": "tsconfig.json",
