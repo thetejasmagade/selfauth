@@ -1,5 +1,24 @@
 # @selfauth/cli
 
+## 0.23.0
+
+### Minor Changes
+
+- 4f9bb81: `selfauth init --tokens` (and a wizard question, "Will mobile apps or other services call this API?", default no) turns on the token profile in a new project on any backend: it writes `authentication.tokens` into the configuration (issuer `http://localhost:3000`, audience the project name) and a placeholder for `SELFAUTH_TOKEN_SIGNING_KEY` into `.env.example`. `selfauth add --tokens` does the same for an existing Express or Fastify project. The new `selfauth keys generate [--algorithm ES256|EdDSA|RS256]` prints a new private signing key as a `.env` line, with its public key and `kid` in a comment, and writes nothing to disk (`npx selfauth keys generate >> .env`). `selfauth doctor` now reports, when the profile is on, a signing key that is missing or that the server would refuse, a previous key equal to the current one, and an `http://` issuer in production. The generated Express, Fastify and Next.js tests run a token round trip when the profile is on.
+
+### Patch Changes
+
+- 2563d4e: Fastify now claims the production profile on PostgreSQL, like Express, after a review against the Express adapter (docs/security-review.md). Fixes from that review:
+  
+  - `selfauth add --tokens` on Express and Fastify: the generated setup now passes `SELFAUTH_TOKEN_SIGNING_KEY` (and the previous key) to SelfAuth. Before, the app refused to start even with the key set.
+  - Generated Fastify apps keep Node's 300-second limit on receiving a request (Fastify turns it off by default), and `selfAuthServerOptions()` sets it for `selfauth add`.
+  - Generated Fastify apps answer a URL that can't be decoded, or an over-long path parameter, with the SelfAuth error envelope and a request id instead of Fastify's own error body.
+  - Generated Express and Fastify apps answer a request body they can't read (an unsupported charset, a body that won't decompress, a wrong `Content-Length`) with `400 VALIDATION_FAILED` instead of `500`, and no longer log it as a server error.
+- f76ef38: Next.js now claims the production profile on PostgreSQL, after a review against the Express adapter (docs/security-review.md). A generated Next.js server now refuses to start in production when `http.trustProxy` is `false`: route handlers can't see the connection, so every visitor would share one per-address rate-limit bucket and one visitor could lock everyone out of signing in. The generated configuration already sets `1`; `selfauth doctor` says so too.
+- 8dcc6d7: Documentation for the token profile: a "Use tokens from a mobile app or another service" chapter in each backend guide, a "Verify tokens in another service" page with TypeScript, Go and Python examples, and token errors in the error reference. The agent skill gains a rule: cookies for browser apps, tokens only for native apps and other services. Generated Express projects now log the full path of requests answered inside the `/auth` and `/api` routers (it was logged without the prefix).
+- @selfauth/migration@0.23.0
+  - @selfauth/spec@0.23.0
+
 ## 0.22.0
 
 ### Minor Changes
