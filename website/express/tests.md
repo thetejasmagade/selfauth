@@ -6,7 +6,7 @@ keywords: [node test runner, npm test, integration test, test database, express 
 
 # 10. Test your endpoints
 
-You've checked everything by hand with curl. Tests do the same checks for you, every time you change something, in about a second.
+In this chapter you run the tests that came with the project, then add tests for the notes endpoints. They repeat the checks you made with curl, each time you run them, in about two seconds.
 
 ## The tests you already have
 
@@ -15,13 +15,15 @@ npm test
 ```
 
 ```text
-# tests 6
+# tests 7
 # suites 1
 # pass 6
 # fail 0
+# cancelled 0
+# skipped 1
 ```
 
-They live in `test/auth.smoke.test.ts` and check that your project's wiring is right: the health check answers, anonymous requests are refused, the CSRF check works, and a user can register, verify, sign in and sign out. They use an in-memory store, so they need no database.
+The skipped test is the access-token round trip, which runs only when you turn tokens on. The tests live in `test/auth.smoke.test.ts` and check that your project's wiring is right: the health check answers, anonymous requests are refused, the CSRF check works, and a user can register, verify, sign in and sign out. They use an in-memory store, so they need no database.
 
 They use Node's built-in test runner, so there's nothing to install.
 
@@ -179,10 +181,12 @@ npm test
 ```
 
 ```text
-# tests 11
+# tests 12
 # suites 2
 # pass 11
 # fail 0
+# cancelled 0
+# skipped 1
 ```
 
 `test.db` is in `.gitignore`, along with your other SQLite files.
@@ -209,12 +213,12 @@ Put it back. That's what the test is for.
 
 ## What you don't need to test
 
-The security rules inside `src/auth/` (password hashing, session expiry, rate limits, CSRF) are covered by SelfAuth's own suite of 90 security checks, run against every backend and database. Spend your tests on your own rules: who may do what, and what each endpoint accepts.
+SelfAuth's own conformance suite covers the security rules inside `src/auth/`: password hashing, session expiry, rate limits and CSRF. It runs 90 cases against each backend and database. Spend your tests on your own rules: who may do what, and what each endpoint accepts.
 
 ## If something went wrong
 
 - **`before` fails with an error from `prisma migrate deploy`.** Run `npx prisma migrate deploy` with `DATABASE_URL=file:./test.db` yourself to see the message. Usually a migration has a mistake in it.
 - **`Cannot read properties of undefined (reading 'token')`.** The email address in `signUp` doesn't match. `mailer.lastTo` looks up the exact address.
-- **The tests pass but take a long time.** Password hashing is deliberately slow. That's fine for a handful of users. Don't create hundreds in a test.
+- **The tests pass but take a long time.** Password hashing is slow by design. A handful of users per run is fine, hundreds are not.
 
 Next: [Get ready for production](./production)

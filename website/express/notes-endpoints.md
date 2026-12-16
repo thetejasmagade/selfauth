@@ -6,7 +6,7 @@ keywords: [requirePermission, express router, prisma create, findMany, ownership
 
 # 7. Build the notes endpoints
 
-Everything comes together here: the permissions from chapter 5 and the table from chapter 6. You'll write four endpoints, using two kinds of guard:
+In this chapter you use the permissions from chapter 5 and the table from chapter 6 to write the notes endpoints, then try them as Maya and as Sam. The four endpoints use two kinds of guard:
 
 | Endpoint | Guard | Does |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ Everything comes together here: the permissions from chapter 5 and the table fro
 | `GET /api/notes/:id` | `authorizeResource("notes.view", …)` | Reads one note, if it's yours (or you're an admin) |
 | `GET /api/admin/notes` | `requirePermission("notes.view_any")` | Lists *everyone's* notes, for admins |
 
-`requirePermission` asks one question: *does this user have the permission?* That's enough for saving a note or listing your own. But for `GET /api/notes/:id` it isn't: Maya has `notes.view`, yet she mustn't read Sam's note just by guessing its id. `authorizeResource` asks the second question too: *is this particular note theirs?*
+`requirePermission` checks one thing: does this user have the permission? That covers saving a note or listing your own. `GET /api/notes/:id` needs more, because Maya has `notes.view` but must not read Sam's note by guessing its id. `authorizeResource` also checks that this particular note is hers.
 
 ## Write them
 
@@ -98,7 +98,7 @@ export function mountNotes(app: express.Express, auth: Auth, db: Database): void
   auth.policies.register(
     "note",
     ownershipPolicy(async (id) => {
-      if (!isValidObjectId(id)) return null; // a malformed id is simply "not found"
+      if (!isValidObjectId(id)) return null; // a malformed id means "not found"
       const note = await Note.findById(id).lean();
       return note ? { type: "note", id, ownerId: note.ownerId } : null;
     }),
@@ -159,11 +159,9 @@ if (db) mountNotes(app, auth, db);
 
 ## What makes this safe
 
-- **`auth.requirePermission("notes.create")`** checks the permission before your function runs. Someone signed in without it gets `403`. Someone not signed in at all gets `401`.
-- **The owner comes from the session.** `ownerId: auth.context(res)!.userId` is the signed-in user, worked out on the server. Never take an owner id from the request body, or anyone could save notes as someone else.
-- **The list is filtered in the query.** `where: { ownerId: … }` asks the database for this user's notes only. Don't load everything and filter afterwards. It's slower, and one mistake shows other people's data.
-- **`authorizeResource` checks the one record.** It looks the note up with the function you registered under `"note"`, then allows the request if the user has `notes.view` *and* owns it, or has `notes.view_any`. That `_any` rule is why the admin list and the single-note endpoint share one permission.
-- **The admin endpoint is a separate route** with its own permission. That's easier to read and to test than one endpoint that behaves differently depending on who calls it.
+- **The owner comes from the session.** `auth.context(res)!.userId` is the signed-in user, worked out on the server. Taking an owner id from the request body would let anyone save notes as someone else.
+- **The database filters the list.** `where: { ownerId: … }` asks for this user's notes only, so no other user's note ever reaches your code.
+- **`authorizeResource` checks the one record.** It finds the note with the function you registered under `"note"`. It allows the request when the user has `notes.view` and owns the note, or has `notes.view_any`. That rule lets the single-note endpoint and the admin list share one permission.
 
 ## Try it as Maya
 
@@ -203,7 +201,7 @@ Maya isn't an admin, so she's refused.
 
 ## Read one note
 
-Copy the `id` of one of Maya's notes from the list above and read it:
+Copy the `id` of one of Maya's notes from the list above (on MongoDB the field is `_id`) and read it:
 
 ```bash
 curl "${H[@]}" localhost:3000/api/notes/0b9c3fc1-1605-4538-afbc-d2af200bcc5f
@@ -248,9 +246,9 @@ curl "${H[@]}" localhost:3000/api/notes/3a9e05f8-460b-4d83-a906-170f557f1957
 {"error":{"code":"NOT_FOUND","message":"Not found.","requestId":"cd5b4a18-…"}}
 ```
 
-`NOT_FOUND`, not `FORBIDDEN`. Maya can't even tell the note exists, which is what you want: a "forbidden" answer would confirm that the id is real. Sam, holding `notes.view_any`, can read Maya's note at `/api/notes/<her id>`.
+Maya gets `NOT_FOUND`, the same answer as for an id that doesn't exist, so she can't tell that the note exists. A `FORBIDDEN` answer would confirm that the id is real. Sam holds `notes.view_any`, so he can read Maya's note at `/api/notes/<her id>`.
 
-Back to the lists. `/api/notes` always means *my* notes. The admin list is where he sees everything:
+`/api/notes` always lists the caller's own notes. Sam sees everyone's in the admin list:
 
 ```bash
 curl "${A[@]}" localhost:3000/api/admin/notes
@@ -277,7 +275,7 @@ Also try an empty note, `-d '{"text":"   "}'`. You should get `VALIDATION_FAILED
 - **`NOT_FOUND` for every single note, even your own.** The `"note"` in `auth.policies.register("note", …)` must match the `type: "note"` in `authorizeResource`, exactly.
 - **`policy for 'note' already registered`.** `mountNotes` is called twice. Call it once, in `mountRoutes`.
 - **`FORBIDDEN` for Maya on `/api/notes`.** The permissions aren't in the database. Run `npm run db:seed` (chapter 5).
-- **`Unknown permission 'notes.craete'` when the server starts.** The permission in `requirePermission(...)` is misspelled, or missing from `selfauth.config.ts`. SelfAuth stops at startup rather than letting a typo lock everyone out quietly.
+- **`Unknown permission 'notes.craete'` when the server starts.** The permission in `requirePermission(...)` is misspelled, or missing from `selfauth.config.ts`. SelfAuth stops at start-up, so a typo can't lock everyone out without anyone noticing.
 - **`INTERNAL_ERROR`, and the server's terminal says the table `notes` does not exist.** The migration didn't run. Run `npx selfauth db migrate`.
 
 Next: [Change a table later](./change-a-table)

@@ -213,4 +213,4 @@ With the API running and your frontend open:
 
 ## Limits
 
-The session is a cookie and the CSRF check relies on the browser, so this setup is for browser frontends. A native mobile app outside a web view isn't a supported client. Token-based access for non-browser clients (API tokens) is an optional capability in the specification, and SelfAuth doesn't implement it yet.
+The session is a cookie and the CSRF check relies on the browser, so this setup is for browser frontends. A native mobile app, a desktop app or another server uses access tokens instead: see [Use tokens from a mobile app or another service](./tokens).

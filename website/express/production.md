@@ -6,7 +6,7 @@ keywords: [production, deploy, email provider, resend, createMailer, NODE_ENV, h
 
 # 11. Get ready for production
 
-In production, SelfAuth is strict on purpose. The server refuses to start rather than run in an unsafe state: without a real email provider, without a database, or with an `http://` address. This chapter goes through each of those.
+In this chapter you prepare the notes app for real users. In production, the server refuses to start rather than run in an unsafe state: without a real email provider, without a database, or with an `http://` address. The steps below deal with each one.
 
 Start by asking SelfAuth what's missing:
 
@@ -23,13 +23,13 @@ npx selfauth doctor
 
 ## 1. Send real email
 
-In development, emails are printed in the terminal. In production nobody reads that terminal, so verification and password reset emails would be lost. That's why the server won't start until you connect a provider:
+In development, SelfAuth prints emails in the terminal. Nobody reads that terminal in production, so verification and password-reset emails would be lost, and the server won't start until you connect a provider:
 
 ```text
 Error: No email provider configured: implement createMailer() in src/email/mailer.ts before running in production.
 ```
 
-Open `src/email/mailer.ts`. A mailer is one function that sends one message. Here's one for [Resend](https://resend.com), which needs no extra package. Replace the whole file with:
+Open `src/email/mailer.ts`. A mailer is one function that sends one message. This one uses [Resend](https://resend.com), which needs no extra package. Replace the whole file with:
 
 ```ts
 import { DevConsoleMailer, type Mailer } from "../auth/index.ts";
@@ -73,7 +73,7 @@ Resend is one choice among many. The [email providers section](/email/) has read
 
 ## 2. Use a production database
 
-SQLite is a single file on a single machine. That's fine for learning, but in production you'll usually want PostgreSQL (or MySQL, or MongoDB): it survives the server being replaced, and several copies of your app can share it. To switch, create a new project with `--database postgresql` and move your code across. The `src/routes/` files and your models in `schema.prisma` work as they are.
+SQLite is a single file on a single machine. In production, use PostgreSQL, MySQL or MongoDB: the data survives a replaced server, and several copies of your app can share it. To switch, create a new project with `--database postgresql` and move your code across. The `src/routes/` files and your models in `schema.prisma` work as they are. On MySQL, remember `@db.Text` for long text, as in [chapter 6](./add-a-table).
 
 Whatever you choose, **back up the database before every migration.** There's no undo, as [chapter 8](./change-a-table) explained.
 
@@ -91,7 +91,7 @@ Set these on your hosting platform, not in a file in your repository:
 
 Two more things in `src/config/selfauth.config.ts`:
 
-- **Behind a proxy or load balancer?** Almost every host puts one in front of you. Set `http.trustProxy` to `1`, so rate limits see your visitors' real addresses instead of the proxy's.
+- **Behind a proxy or load balancer?** Most hosts put one in front of your app. Set `http.trustProxy` to `1` (it is `false` in the generated file), so rate limits see your visitors' addresses instead of the proxy's.
 - **Frontend on a different domain from the API?** Read [Frontend deployment](/reference/frontend-deployment) first. The same-domain setup is simpler and safer.
 
 ## 4. Deploy
@@ -106,7 +106,7 @@ npm run db:seed        # write roles and permissions
 npm start              # run dist/server.js
 ```
 
-`npm run db:migrate` applies migrations without the safety review, so do the review *before* deploying: run `npx selfauth db plan` against a copy of the production database, or as a step in your CI. Never let the server migrate itself on start. SelfAuth's code never does, and yours shouldn't either.
+`npm run db:migrate` applies migrations without the safety review, so review *before* deploying: run `npx selfauth db plan` against a copy of the production database, or as a step in your CI. Keep migrations out of the server's start-up, as SelfAuth's own code does.
 
 After the first deploy, register your own account, verify it, and make yourself an admin with `npm run db:create-admin -- you@example.com` on the server.
 
@@ -139,4 +139,4 @@ Then, in a browser:
 - Watch for security fixes. `npx selfauth@latest diff` shows what a newer version would change, and `npx selfauth@latest upgrade` applies it without touching the files you've changed. See [upgrade](/reference/cli/upgrade).
 - Keep `.env` out of git. It's already in `.gitignore`.
 
-That's the guide. You've built and tested a small app with sign-in, permissions, an admin view and its own table. From here, the [reference](/reference/cli/) has every command, setting and error code, and [Troubleshooting](/help/troubleshooting) has the error messages people run into most.
+You've built and tested a small app with sign-in, permissions, an admin view and its own table. The [reference](/reference/cli/) lists each command, setting and error code, and [Troubleshooting](/help/troubleshooting) covers the error messages people meet most often.

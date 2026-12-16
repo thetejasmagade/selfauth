@@ -6,7 +6,7 @@ keywords: [express project structure, selfauth files, routes index.ts, selfauth.
 
 # 3. Find your way around
 
-Here's what you got. You'll only change a handful of these files, marked ★.
+In this chapter you get to know the generated files: which ones you change, which ones you leave alone, and the commands you'll run. You change only the files marked ★.
 
 ```text
 notes-app/
@@ -36,9 +36,21 @@ notes-app/
 └── selfauth.manifest.json      a record of what SelfAuth generated
 ```
 
+## Where things live
+
+| What | Where |
+| --- | --- |
+| Settings: roles, permissions, password rules, session length | `src/config/selfauth.config.ts` |
+| Secrets and addresses | Environment variables, in `.env` during development |
+| Your routes | `src/routes/` |
+| Your tables | `prisma/schema.prisma` (MongoDB: your own models, such as `src/db/notes.ts`) |
+| SelfAuth's own code | `src/auth/`. Read it as much as you like, and leave it unchanged. |
+
+With a Vue or React frontend, each of these paths starts with `server/`.
+
 ## The files that matter
 
-**`src/routes/index.ts`** is where your endpoints go. The `mountRoutes` function in it is called once, after SelfAuth's middleware has run, so every endpoint you add there already knows who's signed in. It receives three things:
+**`src/routes/index.ts`** holds your endpoints. The server calls its `mountRoutes` function once, after SelfAuth's middleware, so each endpoint you add there already knows who's signed in. `mountRoutes` receives three things:
 
 | | What it is |
 | --- | --- |
@@ -46,15 +58,15 @@ notes-app/
 | `auth` | SelfAuth: the guards that protect routes, and `auth.context(res)` to find out who's calling |
 | `db` | The database client, for your own tables. It's `undefined` if the app runs without a database. |
 
-**`src/config/selfauth.config.ts`** holds every setting: which permissions exist, which role gets which, how long sessions last, how long passwords must be. Changing behavior almost always means changing this file, not code. The [configuration reference](/reference/config-file) lists everything.
+**`src/config/selfauth.config.ts`** holds the settings: which permissions exist, which role gets which, how long sessions last, how long passwords must be. To change how SelfAuth behaves, you change this file and leave the code alone. The [configuration reference](/reference/config-file) lists each setting.
 
 **`prisma/schema.prisma`** describes your database tables. SelfAuth's tables are already there, and you'll add your own in [chapter 6](./add-a-table).
 
-**`src/auth/`** is the security core: password hashing, sessions, rate limits. It's tested by SelfAuth's suite of security checks. Read it as much as you like, but if you change it, you're on your own. `npx selfauth validate` tells you if a file there has changed.
+**`src/auth/`** is the security core: password hashing, sessions, rate limits. SelfAuth's conformance suite tests this code as generated. If you change it, the tests no longer vouch for it, and `npx selfauth validate` lists the files you changed.
 
 ## How a request flows
 
-`src/server.ts` is short and worth reading. It does this, in order:
+`src/server.ts` is short, so read it. It does this, in order:
 
 1. reads and checks the environment variables,
 2. loads the configuration,
