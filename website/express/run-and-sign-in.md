@@ -64,7 +64,7 @@ A new account has to confirm its email before it can sign in. Look at the server
 ```text
 [dev mail] to=maya@example.com kind=verification
 Verify your email address
-Open this link to verify your email address: http://localhost:5173/verify-email#token=2dyY9QRKONfzS2mUpuBS_scz9h3z5ow_yo6_5A7vg18
+Open this link to verify your email address: http://localhost:5173/verify-email#token=NQ3FSQXuhy8zERiGZZj60B6oqDKiu0KQ1F9qohuH-AQ
 ```
 
 Try to sign in before you verify, to see what happens:
