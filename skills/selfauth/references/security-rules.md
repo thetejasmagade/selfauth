@@ -38,9 +38,9 @@ never defines custom cryptography.
 ## 2. Password policy
 
 - **[SEC-PWPOLICY-001]** (MUST) Passwords MUST have a minimum length, configurable,
-  default **12** characters, and the configuration MUST reject values below 8.
+  default **8** characters, and the configuration MUST reject values below 8.
   (NIST SP 800-63B-4 recommends 15 for passwords used as a single factor;
-  projects may raise the default.)
+  projects may raise the minimum.)
 - **[SEC-PWPOLICY-002]** (MUST) A maximum length MUST be enforced before hashing
   (default 128 characters; never below 64) to bound hashing cost; over-long
   passwords fail with `PASSWORD_POLICY_VIOLATION`, never by truncation.
