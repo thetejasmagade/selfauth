@@ -6,7 +6,7 @@ keywords: [next.js route handler, add api route, withAuth, auth.protect, auth.ro
 
 # 4. Add API routes
 
-Your API routes are `route.ts` files under `src/app/api/`. Open `src/app/api/hello/route.ts`. It has one route so far:
+In this chapter you add two API routes of your own: one anyone can call, and one that reads what a signed-in user sends. Your API routes are `route.ts` files under `src/app/api/`. Open `src/app/api/hello/route.ts`. It has one route so far:
 
 ```ts
 export const GET = withAuth((auth, db) =>

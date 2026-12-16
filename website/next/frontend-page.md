@@ -1,12 +1,12 @@
 ---
-title: "7. Add a page for the notes"
+title: "9. Add a page for the notes"
 description: Show the notes in your Next.js app with a page, a link in the header and a screen that calls the notes routes through SelfAuth's browser client, with sign-in and permission checks for the page.
 keywords: [next.js page, app router page, client component, RequireAuth, Can, client.api, selfauth auth-client, notes page]
 ---
 
-# 7. Add a page for the notes
+# 9. Add a page for the notes
 
-The notes routes work. Now give people a page to use them. A Next.js page is a `page.tsx` file, and SelfAuth's browser module, `src/auth-client/`, gives you what a page needs to know about the signed-in user.
+In this chapter you add a Notes page, so people can save and read notes in the browser. A Next.js page is a `page.tsx` file, and SelfAuth's browser module, `src/auth-client/`, gives you what a page needs to know about the signed-in user.
 
 ## The browser module
 
@@ -150,4 +150,4 @@ The trade-off is that signed-in content appears a moment after the page. If you 
 - **You're sent to the sign-in page even though you're signed in.** The page loaded before `/auth/me` answered a cookie. Reload once. If it keeps happening, the cookie isn't being sent: check `SELFAUTH_APP_BASE_URL` matches the address in the browser.
 - **`Module not found: Can't resolve '../auth-client/index.ts'`.** The path is relative to the file. A page is two folders deeper than a screen.
 
-Next: [Change a table later](./change-a-table)
+Next: [Test your routes](./tests)

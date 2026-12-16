@@ -1,12 +1,12 @@
 ---
-title: "10. Get ready for production"
+title: "11. Get ready for production"
 description: Take a Next.js SelfAuth project to production. Connect a real email provider, pick a production database, set the environment and the number of proxies, run migrations as a deploy step, build and start the server, and check the result.
 keywords: [production, deploy, email provider, resend, createMailer, trustProxy, x-forwarded-for, next start, migrations deploy, doctor, vercel]
 ---
 
-# 10. Get ready for production
+# 11. Get ready for production
 
-In production, SelfAuth is strict on purpose. The server refuses to start rather than run in an unsafe state: without a real email provider, without a database, or with an `http://` address. This chapter goes through each of those, and through the one setting that's specific to Next.js: how SelfAuth finds out who your visitors are.
+In this chapter you prepare the notes app for real users. In production, the server refuses to start rather than run in an unsafe state: without a real email provider, without a database, or with an `http://` address. The steps below deal with each one, and with the one setting that's specific to Next.js: how SelfAuth finds out who your visitors are.
 
 Start by asking SelfAuth what's missing:
 
@@ -31,7 +31,7 @@ SelfAuth could not start: No email provider configured: implement createMailer()
 
 (The process exits with status 1, so a deploy that can't start fails at once instead of looking healthy.)
 
-Open `src/email/mailer.ts`. A mailer is one function that sends one message. Here's one for [Resend](https://resend.com), which needs no extra package. Replace the whole file with:
+Open `src/email/mailer.ts`. A mailer is one function that sends one message. This one is for [Resend](https://resend.com), which needs no extra package. Replace the whole file with:
 
 ```ts
 import { DevConsoleMailer, type Mailer } from "../auth/index.ts";
@@ -111,7 +111,13 @@ Open `src/config/selfauth.config.ts` and look at `http.trustProxy`. The generate
 Next.js fills in `X-Forwarded-For` only when the request didn't bring one. With nothing in front of it, a visitor can send any value, so the per-address limit can be dodged by changing the header on every try. The per-account limit (five wrong passwords, then a wait) still holds, because it doesn't depend on the address. Almost every real deployment has a proxy, and a TLS terminator in front of Next.js is the normal case: you should have one anyway, because the secure cookie only works over `https`.
 :::
 
-If you set it to `false`, SelfAuth ignores the header and can't tell visitors apart: every visitor shares one per-address limit, and a handful of failed sign-ins locks everybody out for a while. It prints a warning when the server starts, and `npx selfauth doctor` warns too.
+With `false`, SelfAuth would ignore the header and couldn't tell visitors apart: they would all share one per-address limit, so a handful of failed sign-ins would lock everybody out. A production server therefore refuses to start with `false`:
+
+```text
+SelfAuth could not start: http.trustProxy must be set in production: Next.js does not expose the connection address, so SelfAuth reads it from X-Forwarded-For. Set it to the number of proxies in front of the app (1 behind a hosting platform or a reverse proxy) (SEC-RATE-001, SEC-RATE-005)
+```
+
+In development it only prints a warning, and `npx selfauth doctor` warns too.
 
 ## 5. Deploy
 
@@ -158,7 +164,7 @@ Then, in a browser:
 | `SELFAUTH_APP_BASE_URL must use https in production` | Use the `https://` address |
 | `Role 'user' is missing in the database` | Run `npm run db:seed` |
 | `Error: listen EADDRINUSE: address already in use` | Something else is using the port. Set `PORT`, or stop the other program. |
-| `client addresses unknown` in the log | Step 4: set `http.trustProxy` |
+| `http.trustProxy must be set in production` | Step 4: set `http.trustProxy` to the number of proxies |
 
 ## Before real users arrive
 

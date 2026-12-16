@@ -6,7 +6,7 @@ keywords: [add column, drop column, alter table, migration, db plan, approve-des
 
 # 8. Change a table later
 
-Apps change. Say notes should have an optional title. The table already has data in it, and the steps are the same as last time: describe, generate, review, apply. What's new here is learning what `db plan` lets through and what it stops you on.
+In this chapter you change a table that already holds data: you add a column, then remove it again, and see which changes `db plan` lets through and which it stops. Say notes should get an optional title. The steps are the ones from chapter 6: describe, generate, review, apply.
 
 ## Add a column
 
@@ -31,6 +31,10 @@ The `?` makes it optional. That matters: your existing notes have no title, so a
 npx selfauth db generate add_note_title
 ```
 
+```text
+  ✓ Created prisma/migrations/20261216084031_add_note_title/migration.sql; review it, then run `selfauth db plan`.
+```
+
 The migration is one line:
 
 ```sql
@@ -46,7 +50,7 @@ npx selfauth db migrate
 
 ```text
 Pending migrations (1):
-  • 20261122060722_add_note_title  (prisma/migrations/20261122060722_add_note_title/migration.sql)
+  • 20261216084031_add_note_title  (prisma/migrations/20261216084031_add_note_title/migration.sql)
   ✓ Nothing here loses data or touches SelfAuth's tables.
   ✓ Migrations applied.
 ```
@@ -91,7 +95,7 @@ curl "${H[@]}" localhost:3000/api/notes -d '{"title":"Shopping","text":"Eggs and
 Your older notes come back with `"title":null`.
 
 ::: tip MongoDB
-MongoDB has no columns to migrate. Add `title: { type: String }` to the schema in `src/db/notes.ts` and you're done. Old documents simply don't have the field.
+MongoDB has no columns to migrate. Add `title: { type: String }` to the schema in `src/db/notes.ts` and you're done. Old documents don't have the field.
 :::
 
 ## What `db plan` stops
@@ -104,26 +108,41 @@ MongoDB has no columns to migrate. Add `title: { type: String }` to the schema i
 | **Deletes or rewrites data**: drops a table or column, changes a column's type, renames something, deletes rows | Needs your approval |
 | Changes one of **SelfAuth's** tables, the ones starting with `auth_` | Needs your approval |
 
-The first row is why adding the title was painless. Here's the second row.
+Adding the title fell in the first row. Removing it falls in the second.
 
 ### Remove a column
 
-You decide that titles weren't a good idea. Delete the `title` line from the model and generate a migration:
+Say titles weren't a good idea after all. Delete the `title` line from the model and generate a migration:
 
 ```bash
 npx selfauth db generate remove_note_title
 ```
 
-Open the file before you do anything else. At the top, Prisma has written you a warning:
+```text
+  ✓ Created prisma/migrations/20261216084046_remove_note_title/migration.sql; review it, then run `selfauth db plan`.
+```
+
+Open the file before you do anything else. On SQLite it rebuilds the table without the column:
 
 ```sql
-/*
-  Warnings:
-
-  - You are about to drop the column `title` on the `notes` table. All the data in the column will be lost.
-
-*/
+-- RedefineTables
+PRAGMA defer_foreign_keys=ON;
+PRAGMA foreign_keys=OFF;
+CREATE TABLE "new_notes" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "owner_id" TEXT NOT NULL,
+    "text" TEXT NOT NULL,
+    "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+INSERT INTO "new_notes" ("created_at", "id", "owner_id", "text") SELECT "created_at", "id", "owner_id", "text" FROM "notes";
+DROP TABLE "notes";
+ALTER TABLE "new_notes" RENAME TO "notes";
+CREATE INDEX "notes_owner_id_idx" ON "notes"("owner_id");
+PRAGMA foreign_keys=ON;
+PRAGMA defer_foreign_keys=OFF;
 ```
+
+The `INSERT … SELECT` copies every note across, minus its title. On PostgreSQL and MySQL the file is a single `ALTER TABLE … DROP COLUMN` statement.
 
 Then see what SelfAuth thinks:
 
@@ -133,16 +152,16 @@ npx selfauth db plan
 
 ```text
 Pending migrations (1):
-  • 20261122060726_remove_note_title  (prisma/migrations/20261122060726_remove_note_title/migration.sql)
+  • 20261216084046_remove_note_title  (prisma/migrations/20261216084046_remove_note_title/migration.sql)
 
 Changes that need explicit approval:
-  ⚠ [destructive] drop_table notes — 20261122060726_remove_note_title:17
+  ⚠ [destructive] drop_table notes — 20261216084046_remove_note_title:11
       deletes a table and its rows (SQLite does this to rebuild a table when a column is dropped: check the SQL copies the data first)
-  ⚠ [destructive] rename new_notes — 20261122060726_remove_note_title:18
+  ⚠ [destructive] rename new_notes — 20261216084046_remove_note_title:12
       renames something; code and data that use the old name break
 ```
 
-Each finding comes with a sentence saying what it means. This time `plan` stops you, and for a good reason: the column's data really will be lost.
+Each finding comes with a sentence saying what it means. This time `plan` stops you, and for a good reason: the column's data will be lost.
 
 The two findings look more alarming than they are, because of how SQLite works. It can't drop a column directly, so Prisma builds a new `notes` table without the column, copies the rows across, drops the old table and renames the new one. That's what the `drop_table` and `rename` are. On PostgreSQL and MySQL you'd see one finding, `drop_column notes`.
 
@@ -204,4 +223,4 @@ There's no automatic rollback, on purpose: "undoing" a migration that dropped a 
 - **Before you apply,** delete the migration's folder and fix the schema.
 - **After you apply,** write a new migration that reverses the change. To bring the title back, add the line to the schema again and run `db generate add_note_title_again`.
 
-Next: [Test your routes](./tests)
+Next: [Add a page for the notes](./frontend-page)
