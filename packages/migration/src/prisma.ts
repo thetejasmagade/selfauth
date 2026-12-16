@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import type {
   MigrateResult,
@@ -219,15 +219,46 @@ export class PrismaMigrationAdapter implements MigrationAdapter {
     return reviewMigrations(pending, manifest, existing, applied);
   }
 
+  /**
+   * Writes a migration for the difference between the database and the schema. It uses
+   * `prisma migrate diff`, which never prompts, instead of `prisma migrate dev --create-only`:
+   * that command asks for confirmation before a change that loses data and refuses to run
+   * without a terminal, and this one runs as a child process. Nothing is applied, and a
+   * destructive change is reported by `plan` as usual. Null when the schema has no changes.
+   */
   async generate(name: string): Promise<MigrationFile | null> {
     if (!/^[a-z0-9_]+$/.test(name)) throw new Error("migration name must be lower_snake_case");
-    const before = new Set((await this.migrationFiles()).map((m) => m.name));
-    const result = await this.prisma(["migrate", "dev", "--create-only", "--name", name]);
-    if (result.code !== 0)
+    // The diff starts from the database, so it must already have every migration: otherwise
+    // the new file would repeat the changes of the ones still pending.
+    const status = await this.status();
+    if (status.pending.length || status.failed.length) {
       throw new Error(
-        `prisma migrate dev --create-only failed:\n${result.stderr || result.stdout}`,
+        `apply the pending migrations first (\`selfauth db migrate\`), then generate: ${[
+          ...status.pending,
+          ...status.failed,
+        ].join(", ")}`,
       );
-    return (await this.migrationFiles()).find((m) => !before.has(m.name)) ?? null;
+    }
+    const result = await this.prisma([
+      "migrate",
+      "diff",
+      "--from-config-datasource",
+      "--to-schema",
+      this.schemaPath,
+      "--script",
+    ]);
+    if (result.code !== 0)
+      throw new Error(`prisma migrate diff failed:\n${result.stderr || result.stdout}`);
+    const sql = result.stdout;
+    if (!hasStatements(sql)) return null;
+    const files = await this.migrationFiles();
+    const folder = `${migrationTimestamp(files.at(-1)?.name)}_${name}`;
+    const dir = join(this.migrationsPath, folder);
+    await mkdir(dir, { recursive: true });
+    const content = `${sql.trim()}\n`;
+    const path = join(dir, "migration.sql");
+    await writeFile(path, content);
+    return { name: folder, path: relative(this.cwd, path), content };
   }
 
   async migrate(options: { approveDestructive: boolean }): Promise<MigrateResult> {
@@ -311,4 +342,37 @@ export class PrismaMigrationAdapter implements MigrationAdapter {
         "Prisma Migrate has no automatic down migrations. Restore from a backup taken before migrating, or write a new forward migration that reverts the change. To recover a failed migration, fix the database and run `prisma migrate resolve --rolled-back <name>`.",
     };
   }
+}
+
+/** True when a SQL script has a statement, not only comments ("-- This is an empty migration."). */
+function hasStatements(sql: string): boolean {
+  return sql
+    .split("\n")
+    .map((line) => line.trim())
+    .some((line) => line !== "" && !line.startsWith("--"));
+}
+
+/**
+ * The 14-digit UTC timestamp Prisma puts in front of a migration's name, later than the
+ * newest existing migration so the new one always sorts, and runs, last.
+ */
+export function migrationTimestamp(latest?: string, now = new Date()): string {
+  const format = (d: Date) => d.toISOString().replace(/\D/g, "").slice(0, 14);
+  let stamp = now;
+  const previous = latest?.slice(0, 14);
+  if (previous && /^\d{14}$/.test(previous) && format(stamp) <= previous) {
+    const p = previous;
+    const last = new Date(
+      Date.UTC(
+        +p.slice(0, 4),
+        +p.slice(4, 6) - 1,
+        +p.slice(6, 8),
+        +p.slice(8, 10),
+        +p.slice(10, 12),
+        +p.slice(12, 14),
+      ),
+    );
+    stamp = new Date(last.getTime() + 1000);
+  }
+  return format(stamp);
 }
