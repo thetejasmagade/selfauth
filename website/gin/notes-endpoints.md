@@ -6,7 +6,7 @@ keywords: [RequirePermission, AuthorizeResource, OwnershipPolicy, database/sql, 
 
 # 7. Build the notes endpoints
 
-Everything comes together here: the permissions from chapter 5 and the table from chapter 6. You'll write four endpoints, using two kinds of guard:
+In this chapter you use the permissions from [chapter 5](./permissions) and the table from [chapter 6](./add-a-table) to write the notes endpoints, then try them as Maya and as Sam. The four endpoints use two kinds of guard:
 
 | Endpoint | Guard | Does |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ Everything comes together here: the permissions from chapter 5 and the table fro
 | `GET /api/notes/:id` | `AuthorizeResource("notes.view", …)` | Reads one note, if it's yours (or you're an admin) |
 | `GET /api/admin/notes` | `RequirePermission("notes.view_any")` | Lists *everyone's* notes, for admins |
 
-`RequirePermission` asks one question: *does this user have the permission?* That's enough for saving a note or listing your own. But for `GET /api/notes/:id` it isn't: Maya has `notes.view`, yet she mustn't read Sam's note just by guessing its id. `AuthorizeResource` asks the second question too: *is this particular note theirs?*
+`RequirePermission` checks one thing: does this user have the permission? That covers saving a note or listing your own. `GET /api/notes/:id` needs more, because Maya has `notes.view` but must not read Sam's note by guessing its id. `AuthorizeResource` also checks that this particular note is hers.
 
 ## Write them
 
@@ -273,8 +273,8 @@ curl "${H[@]}" localhost:3000/api/notes -d '{"text":"Call the dentist"}'
 ```
 
 ```json
-{"note":{"id":"MHBLAYGTRLV3CY6FCSMK4LDRIO","ownerId":"6e811164-…","text":"Buy milk","createdAt":"2026-11-19T10:12:16.12681259Z"}}
-{"note":{"id":"LLTQMUJHDLCO4BOLODCQJZ343B","ownerId":"6e811164-…","text":"Call the dentist","createdAt":"2026-11-19T10:12:16.137394123Z"}}
+{"note":{"id":"AWMUVCXF7NTBXPAOSO2Q5VGSBX","ownerId":"b55853b6-e94d-461c-83c3-3496ab2fd35f","text":"Buy milk","createdAt":"2026-12-16T11:05:25.2495028Z"}}
+{"note":{"id":"UR2IOZRG7HZUSESF3CHFXTRM4C","ownerId":"b55853b6-e94d-461c-83c3-3496ab2fd35f","text":"Call the dentist","createdAt":"2026-12-16T11:05:25.259797021Z"}}
 ```
 
 The ids come from `rand.Text()`, Go's built-in random string generator. They're long enough that nobody can guess one.
@@ -286,7 +286,7 @@ curl "${H[@]}" localhost:3000/api/notes
 ```
 
 ```json
-{"notes":[{"id":"LLTQMUJHDLCO4BOLODCQJZ343B","text":"Call the dentist",…},{"id":"MHBLAYGTRLV3CY6FCSMK4LDRIO","text":"Buy milk",…}]}
+{"notes":[{"id":"UR2IOZRG7HZUSESF3CHFXTRM4C","ownerId":"b55853b6-…","text":"Call the dentist",…},{"id":"AWMUVCXF7NTBXPAOSO2Q5VGSBX","ownerId":"b55853b6-…","text":"Buy milk",…}]}
 ```
 
 Now try the admin list:
@@ -296,7 +296,7 @@ curl "${H[@]}" localhost:3000/api/admin/notes
 ```
 
 ```json
-{"error":{"code":"FORBIDDEN","message":"You do not have permission to perform this action.","requestId":"50b6c641-…"}}
+{"error":{"code":"FORBIDDEN","message":"You do not have permission to perform this action.","requestId":"b1679f61-1d69-4a59-beb0-f6b38a68050e"}}
 ```
 
 Maya isn't an admin, so she's refused.
@@ -306,11 +306,11 @@ Maya isn't an admin, so she's refused.
 Copy the `id` of one of Maya's notes and read it:
 
 ```bash
-curl "${H[@]}" localhost:3000/api/notes/MHBLAYGTRLV3CY6FCSMK4LDRIO
+curl "${H[@]}" localhost:3000/api/notes/AWMUVCXF7NTBXPAOSO2Q5VGSBX
 ```
 
 ```json
-{"note":{"id":"MHBLAYGTRLV3CY6FCSMK4LDRIO","ownerId":"6e811164-…","text":"Buy milk","createdAt":"2026-11-19T10:12:16.12681259Z"}}
+{"note":{"id":"AWMUVCXF7NTBXPAOSO2Q5VGSBX","ownerId":"b55853b6-e94d-461c-83c3-3496ab2fd35f","text":"Buy milk","createdAt":"2026-12-16T11:05:25.2495028Z"}}
 ```
 
 Now ask for an id that doesn't exist:
@@ -320,7 +320,7 @@ curl "${H[@]}" localhost:3000/api/notes/does-not-exist
 ```
 
 ```json
-{"error":{"code":"NOT_FOUND","message":"Not found.","requestId":"ba4aa3ef-…"}}
+{"error":{"code":"NOT_FOUND","message":"Not found.","requestId":"f9cdc789-d28d-4805-bfca-c169030809eb"}}
 ```
 
 You'll try someone else's note in a moment. It gives exactly the same answer.
@@ -335,20 +335,20 @@ curl "${A[@]}" localhost:3000/api/notes
 ```
 
 ```json
-{"notes":[{"id":"PQFAZRDR2BS4JJFL2KZOATBMME","ownerId":"67bd0769-…","text":"Sam was here",…}]}
+{"notes":[{"id":"YEFARTI6UTNB4SYZI5NFPBHQOL","ownerId":"cca595e6-…","text":"Sam was here",…}]}
 ```
 
 Only his own note, even though he's an admin. Now swap: Maya asks for Sam's note, using the `id` from his list:
 
 ```bash
-curl "${H[@]}" localhost:3000/api/notes/PQFAZRDR2BS4JJFL2KZOATBMME
+curl "${H[@]}" localhost:3000/api/notes/YEFARTI6UTNB4SYZI5NFPBHQOL
 ```
 
 ```json
-{"error":{"code":"NOT_FOUND","message":"Not found.","requestId":"08802500-…"}}
+{"error":{"code":"NOT_FOUND","message":"Not found.","requestId":"32e70ad8-d89a-4b98-819a-dfb2e4862012"}}
 ```
 
-`NOT_FOUND`, not `FORBIDDEN`. Maya can't even tell the note exists, which is what you want: a "forbidden" answer would confirm that the id is real. Sam, holding `notes.view_any`, can read Maya's note at `/api/notes/<her id>`.
+`NOT_FOUND`, not `FORBIDDEN`. Maya can't tell that the note exists. A "forbidden" answer would confirm that the id is real. Sam, holding `notes.view_any`, can read Maya's note at `/api/notes/<her id>`.
 
 Back to the lists. The admin list is where Sam sees everything:
 
@@ -374,7 +374,7 @@ Also try an empty note, `-d '{"text":"   "}'`. You should get `VALIDATION_FAILED
 ## If something went wrong
 
 - **`NOT_FOUND` for every notes URL.** `registerNotes` isn't being called. Check the lines at the end of `Register`, that `DATABASE_URL` is set (without a database the notes are left out), and that you restarted the server.
-- **`NOT_FOUND` for every single note, even your own.** The `"note"` in `a.Policies().Register("note", …)` must match the `"note"` that `noteID` returns, exactly.
+- **`NOT_FOUND` for every note by id, your own included.** The `"note"` in `a.Policies().Register("note", …)` must match the `"note"` that `noteID` returns, exactly.
 - **`panic: policy for "note" already registered`.** `registerNotes` is called twice. Call it once, in `Register`.
 - **`FORBIDDEN` for Maya on `/api/notes`.** The permissions aren't in the database. Run `go run ./cmd/seed` (chapter 5).
 - **`INTERNAL_ERROR`, and the server log says `no such table: notes`.** The migration didn't run. Run `npx selfauth db migrate`.

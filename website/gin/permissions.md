@@ -6,7 +6,7 @@ keywords: [permissions, roles, rbac, admin, selfauth.config.json, go run seed, c
 
 # 5. Add permissions
 
-Signed in or not is only the first question. The second is: *may this person do this?* SelfAuth answers that with permissions and roles.
+In this chapter you declare the notes permissions, give them to roles, and make Sam an administrator. A guard like `RequireAuth` only asks whether someone is signed in. Permissions answer the next question: may this person do this?
 
 - A **permission** is a name for one action. You make up the names. The convention is `thing.action`.
 - A **role** is a group of permissions. Users have roles, and roles have permissions.
@@ -19,7 +19,7 @@ The notes app needs three permissions:
 | `notes.view` | Read your own notes | Every user |
 | `notes.view_any` | Read everyone's notes | Admins only |
 
-The `_any` ending is a SelfAuth convention for "the same action, on everyone's data, not just your own".
+The `_any` ending is a SelfAuth convention for "the same action, on everyone's data, not only your own".
 
 ## Declare them
 
@@ -33,7 +33,7 @@ Open `selfauth.config.json` and find the `authorization` section. Change `permis
 },
 ```
 
-Every new account gets the `user` role (that's `defaultRoles`, just below). An administrator has the `user` role *and* the `admin` role, so admins can save and read their own notes too, plus read everyone's. You don't have to repeat `notes.view` and `notes.create` under `admin`.
+Every new account gets the `user` role (that's `defaultRoles`, below). An administrator has the `user` role *and* the `admin` role, so admins can save and read their own notes too, plus read everyone's. You don't have to repeat `notes.view` and `notes.create` under `admin`.
 
 The admin role also comes with SelfAuth's own permissions, like managing users and their roles. Those are built in, so they're not in your list.
 
@@ -70,7 +70,7 @@ curl "${H[@]}" localhost:3000/auth/me
 ```
 
 ```json
-{"session":{…},"user":{"id":"6e811164-…","email":"maya@example.com","emailVerified":true,"state":"active","roles":["user"],"permissions":["notes.create","notes.view"]}}
+{"session":{…},"user":{"id":"b55853b6-…","email":"maya@example.com","emailVerified":true,"state":"active","roles":["user"],"permissions":["notes.create","notes.view"]}}
 ```
 
 Maya now has `notes.create` and `notes.view`. Her session is still valid after the restart, so she doesn't have to sign in again.
@@ -106,7 +106,7 @@ curl "${A[@]}" localhost:3000/auth/login \
 ```
 
 ```json
-{"user":{"id":"67bd0769-…","email":"sam@example.com","emailVerified":true,"state":"active","roles":["admin","user"],"permissions":["auth.audit.read","auth.roles.assign","auth.roles.manage","auth.sessions.manage","auth.users.manage","auth.users.read","notes.create","notes.view","notes.view_any"]}}
+{"user":{"id":"cca595e6-…","email":"sam@example.com","emailVerified":true,"state":"active","roles":["admin","user"],"permissions":["auth.audit.read","auth.roles.assign","auth.roles.manage","auth.sessions.manage","auth.users.manage","auth.users.read","notes.create","notes.view","notes.view_any"]}}
 ```
 
 Sam has both roles, and with them `notes.view_any`. You'll use Maya (`H`) and Sam (`A`) for the rest of the guide.
@@ -114,7 +114,7 @@ Sam has both roles, and with them `notes.view_any`. You'll use Maya (`H`) and Sa
 ## If something went wrong
 
 - **The permissions list is still empty.** You didn't run `go run ./cmd/seed`, or you didn't restart the server afterwards.
-- **`No active account with that email.`** Sam has to be registered *and* verified before `create-admin` works.
+- **`No active account with that email: register and verify it first`.** Sam has to be registered *and* verified before `create-admin` works.
 - **The server panics with `unknown permission` when it starts.** A route asks for a permission that isn't in `selfauth.config.json`. SelfAuth stops at startup rather than letting a typo lock everyone out quietly.
 - **`role "user" is missing in the database`** when the server starts. Run `go run ./cmd/seed`.
 
