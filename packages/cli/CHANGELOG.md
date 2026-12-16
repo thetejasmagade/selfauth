@@ -1,5 +1,15 @@
 # @selfauth/cli
 
+## 0.23.1
+
+### Patch Changes
+
+- c81f1a7: `selfauth db generate` works for every schema change on Prisma projects. It used `prisma migrate dev --create-only`, which asks for confirmation before a change that loses data (dropping a column, for example) and refuses to run without a terminal, so the CLI could not create those migrations. It now writes the migration from `prisma migrate diff` between your development database and `schema.prisma`, with no prompt; `selfauth db plan` still flags the destructive change for approval. With no schema changes it prints `No schema changes.` and writes nothing, instead of an empty migration. It asks you to apply pending migrations first, so a new migration never repeats theirs.
+- 2839341: Generated projects use newer patch and minor versions of their dependencies: Mongoose 9.13.4, Vite 8.4.2, vue-tsc 3.4.1, vue-router 5.7.0 and react-router 8.5.4.
+- Updated dependencies [c81f1a7]
+  - @selfauth/migration@0.23.1
+  - @selfauth/spec@0.23.1
+
 ## 0.23.0
 
 ### Minor Changes
