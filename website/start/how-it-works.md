@@ -1,12 +1,12 @@
 ---
 title: How it works
-description: What happens on every request in a SelfAuth app, from the session cookie to the permission check, and the few terms you'll meet in the guides.
-keywords: [how selfauth works, session cookie, csrf, permissions, roles, rbac, request flow]
+description: What happens on each request in a SelfAuth app, from the session cookie to the permission check, when to use access tokens instead, and the terms you'll meet in the guides.
+keywords: [how selfauth works, session cookie, access tokens, jwt, csrf, permissions, roles, rbac, request flow]
 ---
 
 # How it works
 
-You don't need to understand all of this to follow the guides, but it helps to know what happens when a request reaches your app.
+You can follow the guides without reading this page. It explains what SelfAuth does with each request, so the guides' steps make sense when you reach them.
 
 ## One request, step by step
 
@@ -20,39 +20,40 @@ flowchart LR
   G -->|"missing permission"| E2["403"]
 ```
 
-1. **The browser sends a cookie.** When someone signs in, SelfAuth stores a session in your database and sends the browser a cookie with a random id. The cookie is `HttpOnly`, so JavaScript on the page can't read it.
-2. **The middleware looks up the session.** On every request it finds the session, checks it hasn't expired, and loads the user with their roles and permissions.
-3. **A guard checks the route.** Each of your routes says who may call it: anyone, any signed-in user, or users with a given permission. Someone who isn't signed in gets `401`. Someone without the permission gets `403`.
-4. **Your code runs.** By the time your handler runs, the user is known. You read their id with `auth.context(...)` and get on with your feature.
+1. **The browser sends a cookie.** When someone signs in, SelfAuth stores a session in your database and gives the browser a cookie holding a random id. The cookie is `HttpOnly`, so JavaScript on the page can't read it.
+2. **The middleware finds the session.** On each request it looks the session up, checks that it hasn't expired, and loads the user with their roles and permissions.
+3. **A guard checks the route.** Each of your routes says who may call it: anyone, any signed-in user, or users with a given permission. A visitor who isn't signed in gets `401`, and a user without the permission gets `403`.
+4. **Your code runs.** By the time your handler runs, SelfAuth knows the user, and your code reads their id from the request context.
 
-## The words you'll see
+SelfAuth denies by default. A protected route has to name a guard that allows the request, such as "any signed-in user" or a permission. A protected route with no such guard refuses everyone with `403`, so a forgotten check fails closed.
 
-**Session.** A row in the database that says "this browser belongs to this user until this time". Signing out deletes it.
+## Cookies or tokens
 
-**Permission.** A name for one thing a user can do, like `notes.create`. You choose the names. The convention is `thing.action`.
+Browsers use the session cookie. The generated Vue, React and Next.js frontends use it, and so should any web app you build yourself: the page's JavaScript can't read the cookie, so a script injected into the page can't steal it.
 
-**Role.** A named set of permissions, like `user` or `admin`. Users get roles, and roles hold permissions. Every new account gets the `user` role.
+A mobile app, a desktop app or another server has no cookie jar to rely on. For those, you can turn on access tokens with `selfauth init --tokens`. The client signs in at `POST /auth/token` and gets a short-lived JWT access token (5 minutes by default) and a refresh token. It sends the access token in an `Authorization: Bearer` header, and the same guards check it. Tokens stay off unless you turn them on, and token sign-in refuses browser requests unless you list the browser's origin.
 
-**CSRF.** Cross-site request forgery: another website tricking your browser into sending a request to your app with your cookie. SelfAuth blocks it by requiring a header (`X-SelfAuth-CSRF: 1`) on every request that changes something. Other websites can't add that header. The generated frontend sends it for you.
+Your guide's "Use tokens from a mobile app or another service" chapter walks through it, for example [the Express one](/express/tokens). [Verify tokens in another service](/reference/verify-tokens) covers checking a token somewhere else.
 
-**Migration.** A file of SQL that changes your database, like creating a table. You keep migrations in your project and apply them with `selfauth db migrate`. The server never changes the database by itself when it starts.
+## The terms you'll meet
 
-**Seed.** Writing your roles and permissions from the configuration file into the database. You run it after changing them.
+**Session.** A record in your database that says "this browser belongs to this user until this time". Signing out deletes it.
 
-## Where things live
+**Permission.** The name of one thing a user can do, such as `notes.create`. You choose the names, and the convention is `thing.action`.
 
-| What | Where |
-| --- | --- |
-| Settings: roles, permissions, password rules, session length | The configuration file (`selfauth.config.ts`, or `selfauth.config.json` for Gin and Flask) |
-| Secrets and addresses | Environment variables, in `.env` during development |
-| Your routes | `src/routes/` (Gin: `internal/routes/`) |
-| SelfAuth's own code | `src/auth/` (Gin: `internal/auth/` and `internal/ginauth/`). You read it, but you don't need to change it. |
+**Role.** A named set of permissions, such as `user` or `admin`. Users get roles, and roles hold permissions. Each new account gets the `user` role, unless you change `authorization.defaultRoles`.
+
+**CSRF.** Cross-site request forgery: another website makes your browser send a request to your app, with your cookie attached. SelfAuth refuses requests from origins you didn't trust. It also requires a header, `X-SelfAuth-CSRF: 1`, on each request that changes something, and another website can't add that header. The generated frontends send it for you.
+
+**Migration.** A file that changes your database, such as one that creates a table. The migrations live in your project, and you apply them with `selfauth db migrate`. The server doesn't change the database by itself when it starts.
+
+**Seed.** Writing the roles and permissions from your configuration file into the database. Run it again after you change them.
 
 ## The security defaults
 
-- Passwords are hashed with Argon2id. Common passwords are refused.
-- Signing in, registering and password resets are rate limited per account and per address.
-- Sign-in and password reset answer the same way whether or not an email is registered, so nobody can probe which emails have accounts.
-- Every route you add is checked on the server. Hiding a button in the frontend is a convenience, never the protection.
+- Passwords are hashed with Argon2id. A password must have at least 12 characters, and SelfAuth refuses common ones from a list it ships with.
+- Sign-in, registration, password changes and password-reset requests are rate limited per account and per client address.
+- Sign-in, password-reset requests and, by default, registration answer the same way whether or not an email has an account, so nobody can probe for accounts.
+- The server checks every route you protect. Hiding a button in the frontend tidies the screen and protects nothing.
 
-Ready to build? [Pick your stack](./pick-your-stack).
+To see where these files sit in a project, read your guide's "Find your way around" chapter, for example [the Express one](/express/project-tour). Ready to build? [Pick your stack](./pick-your-stack).

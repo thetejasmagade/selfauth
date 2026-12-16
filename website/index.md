@@ -10,7 +10,7 @@ hero:
   image:
     src: /logo.svg
     alt: SelfAuth logo
-  tagline: One command puts sign-in, sessions, roles and permissions into your own project. You can read every line, change what you like, and deploy it anywhere. Nothing phones home.
+  tagline: One command writes sign-in, sessions, roles and permissions into your project. You read every line, change what you need and deploy it where you like. There is no SelfAuth server to call.
   actions:
     - theme: brand
       text: What is SelfAuth?
@@ -23,39 +23,37 @@ hero:
       link: /ai/
 
 features:
-  - title: The code is yours
-    details: SelfAuth is a code generator, not a service. The files land in your repository and keep working even if SelfAuth goes away.
+  - title: Code in your repository
+    details: SelfAuth generates files and stops. The routes, the session handling and the tables live in your project and keep working without SelfAuth.
     link: /start/what-is-selfauth
-    linkText: Read the idea
-  - title: One guide, start to finish
-    details: Build a small notes app with sign-in, permissions, an admin view, your own table and migrations, a frontend page and tests. Every command was run for real.
-    link: /express/
-    linkText: Express guide
-  - title: Your stack
-    details: Express, Fastify, Next.js, Gin (Go) or Flask (Python). PostgreSQL, MySQL, SQLite or MongoDB. A Vue, React or Next.js frontend if you want one.
+    linkText: What you get
+  - title: Five backends, four databases
+    details: Express, Fastify, Next.js, Gin (Go) or Flask (Python), on PostgreSQL, MySQL, SQLite or MongoDB, with a Vue, React or Next.js frontend if you want one.
     link: /start/pick-your-stack
     linkText: Pick your stack
-  - title: Let your AI agent do it
-    details: Install the selfauth skill and ask Claude Code, Codex or Cursor to set it up. It uses the tested CLI instead of inventing auth code.
+  - title: Tested against a written spec
+    details: Every backend runs the same 90 conformance cases on every database, plus 29 more for the optional access tokens. CI fails when one breaks.
+    link: /start/how-it-works
+    linkText: How it works
+  - title: Works with your AI agent
+    details: Install the selfauth skill and ask Claude Code, Codex or Cursor to set it up. The agent runs the tested CLI and doesn't write auth code of its own.
     link: /ai/
     linkText: Use the AI skill
 ---
 
 ## Where to start
 
-| If you want to... | Go to |
+| You want to | Go to |
 | --- | --- |
-| Understand the idea in five minutes | [What is SelfAuth?](/start/what-is-selfauth) |
-| Choose a backend, database and frontend | [Pick your stack](/start/pick-your-stack) |
-| Open the generated frontend and sign in from the browser | "Open the frontend and try it" in the [Express](/express/try-the-frontend), [Fastify](/fastify/try-the-frontend), [Gin](/gin/try-the-frontend) or [Flask](/flask/try-the-frontend) guide |
-| Use your own frontend with a project created without one | "Connect your own frontend" in the [Express](/express/use-your-own-frontend), [Fastify](/fastify/use-your-own-frontend), [Next.js](/next/use-your-own-frontend), [Gin](/gin/use-your-own-frontend) or [Flask](/flask/use-your-own-frontend) guide |
-| Have your AI coding agent set it up | [Use with an AI agent](/ai/) |
-| Build an app step by step | The [Express](/express/), [Fastify](/fastify/) or [Gin](/gin/) guide |
-| Add your own table and migrate the database | [Add a table](/express/add-a-table) |
-| Send real email through Resend, Postmark, SendGrid, Mailgun, Brevo or Amazon SES | [Email providers](/email/) |
-| Add SelfAuth to a project you already have | [`selfauth add`](/reference/cli/add) |
-| Fix an error message | [Troubleshooting](/help/troubleshooting) |
+| **Learn** by building a small app, from the first command to production | The guide for your backend: [Express](/express/), [Fastify](/fastify/), [Next.js](/next/), [Gin](/gin/) or [Flask](/flask/) |
+| **Choose** a backend, database and frontend | [Pick your stack](/start/pick-your-stack) |
+| **Add** SelfAuth to an Express or Fastify project you already have | [`selfauth add`](/reference/cli/add) |
+| **Hand the setup** to Claude Code, Codex or Cursor | [Use with an AI agent](/ai/) |
+| **Send** real verification and password-reset email | [Send real email](/email/) |
+| **Look up** a command, a setting, a route or an error code | [CLI](/reference/cli/), [configuration file](/reference/config-file), [HTTP API](/reference/http), [error codes](/reference/errors) |
+| **Understand** what happens on each request | [How it works](/start/how-it-works) |
+| **Fix** an error message | [Troubleshooting](/help/troubleshooting) |
 
-::: tip Pre-alpha software
-SelfAuth is `0.x`, so minor versions can change the generated code. Every change is in the [changelog](/resources/changelog). Get the code reviewed by someone independent before real users depend on it, and read [Get ready for production](/express/production).
+::: warning Pre-alpha software
+SelfAuth is at `0.x`, and a minor version can change the generated code. The [changelog](/resources/changelog) lists every change. Express, Fastify and Next.js claim the production profile on PostgreSQL, but the project assessed that itself: no independent security audit has happened yet. Have someone you trust review the code before real users depend on it, and follow your guide's "Get ready for production" chapter.
 :::
