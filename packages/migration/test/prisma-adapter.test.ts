@@ -1,8 +1,8 @@
-import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PrismaMigrationAdapter, type CommandRunner } from "../src/index.js";
+import { migrationTimestamp, PrismaMigrationAdapter, type CommandRunner } from "../src/index.js";
 
 async function project(migrations: Record<string, string>, manifest?: object) {
   const cwd = await mkdtemp(join(tmpdir(), "selfauth-mig-"));
@@ -218,6 +218,58 @@ describe("PrismaMigrationAdapter", () => {
     expect(
       (await new PrismaMigrationAdapter({ cwd, run: fakePrisma("").run }).rollback()).automatic,
     ).toBe(false);
+  });
+
+  describe("generate", () => {
+    const upToDate = "1 migration found in prisma/migrations\n\nDatabase schema is up to date!";
+    const dropColumn = `-- AlterTable\nALTER TABLE "notes" DROP COLUMN "title";\n`;
+
+    it("writes the migration from Prisma's diff, without the interactive migrate dev", async () => {
+      // `prisma migrate dev` asks before a change that loses data and refuses to run without a
+      // terminal; the diff never prompts, so a column can be dropped from the CLI.
+      const cwd = await project({ "20260101000000_init": `CREATE TABLE "notes" (id text);` });
+      const { run, calls } = fakePrisma(upToDate, 0, dropColumn);
+      const created = await new PrismaMigrationAdapter({ cwd, run }).generate("remove_note_title");
+      expect(created?.name).toMatch(/^\d{14}_remove_note_title$/);
+      expect(created!.name > "20260101000000_init").toBe(true);
+      expect(created?.content).toBe(dropColumn);
+      expect(await readFile(join(cwd, created!.path), "utf8")).toBe(dropColumn);
+      expect(calls.some((c) => c[1] === "dev")).toBe(false);
+      expect(calls.find((c) => c[1] === "diff")).toEqual([
+        "migrate",
+        "diff",
+        "--from-config-datasource",
+        "--to-schema",
+        join(cwd, "prisma", "schema.prisma"),
+        "--script",
+      ]);
+    });
+
+    it("writes nothing when the schema has no changes", async () => {
+      const cwd = await project({ "20260101000000_init": `CREATE TABLE "notes" (id text);` });
+      const { run } = fakePrisma(upToDate, 0, "-- This is an empty migration.\n");
+      expect(await new PrismaMigrationAdapter({ cwd, run }).generate("again")).toBeNull();
+      expect(await readdir(join(cwd, "prisma", "migrations"))).toEqual(["20260101000000_init"]);
+    });
+
+    it("refuses while migrations are pending, so the new one doesn't repeat their changes", async () => {
+      const cwd = await project({
+        "20260101000000_init": `CREATE TABLE "notes" (id text);`,
+        "20260102000000_add": `ALTER TABLE "notes" ADD COLUMN "x" text;`,
+      });
+      const { run } = fakePrisma(pendingOutput(["20260102000000_add"]), 1, dropColumn);
+      await expect(new PrismaMigrationAdapter({ cwd, run }).generate("more")).rejects.toThrow(
+        /apply the pending migrations first.*20260102000000_add/,
+      );
+    });
+  });
+
+  it("dates a new migration after the newest one, even when the clock is behind", () => {
+    const now = new Date("2026-12-16T04:00:00Z");
+    expect(migrationTimestamp(undefined, now)).toBe("20261216040000");
+    expect(migrationTimestamp("20261215000000_old", now)).toBe("20261216040000");
+    expect(migrationTimestamp("20261216040000_same_second", now)).toBe("20261216040001");
+    expect(migrationTimestamp("20271231235959_future", now)).toBe("20280101000000");
   });
 
   it("rejects unsafe migration names", async () => {
