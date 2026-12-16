@@ -6,7 +6,7 @@ keywords: [permissions, roles, rbac, admin, selfauth.config.ts, db seed, create 
 
 # 5. Add permissions
 
-Signed in or not is only the first question. The second is: *may this person do this?* SelfAuth answers that with permissions and roles.
+In this chapter you declare the notes permissions, give them to roles, and make Sam an administrator. A guard like `requireAuth` only asks whether someone is signed in. Permissions answer the next question: may this person do this?
 
 - A **permission** is a name for one action. You make up the names. The convention is `thing.action`.
 - A **role** is a group of permissions. Users have roles, and roles have permissions.
@@ -19,7 +19,7 @@ The notes app needs three permissions:
 | `notes.view` | Read your own notes | Every user |
 | `notes.view_any` | Read everyone's notes | Admins only |
 
-The `_any` ending is a SelfAuth convention for "the same action, on everyone's data, not just your own".
+The `_any` ending is a SelfAuth convention for "the same action, on everyone's data, not only your own".
 
 ## Declare them
 
@@ -35,7 +35,7 @@ Open `src/config/selfauth.config.ts` and find the `authorization` section. Chang
 
 (If you generated the project with `--permissions notes.create,notes.view,notes.view_any`, the list is already there, and you only fill in `roles`.)
 
-Every new account gets the `user` role (that's `defaultRoles`, just below). An administrator has the `user` role *and* the `admin` role, so admins can save and read their own notes too, plus read everyone's. You don't have to repeat `notes.view` and `notes.create` under `admin`.
+Every new account gets the `user` role (that's `defaultRoles`, below). An administrator has the `user` role *and* the `admin` role, so admins can save and read their own notes too, plus read everyone's. You don't have to repeat `notes.view` and `notes.create` under `admin`.
 
 The admin role also comes with SelfAuth's own permissions, like managing users and their roles. Those are built in, so they're not in your list.
 
@@ -120,4 +120,4 @@ Sam has both roles, and with them `notes.view_any`. You'll use Maya (`H`) and Sa
 - **`Role 'user' is missing in the database`** when the server starts. Run the seed.
 - **`Unknown permission 'notes.create'`** in the terminal when you call a notes route. The permission isn't in `selfauth.config.ts`, or the server wasn't restarted after you added it.
 
-Next: [Add a table and the notes routes](./notes)
+Next: [Add a table](./add-a-table)

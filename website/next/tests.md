@@ -1,12 +1,12 @@
 ---
-title: "9. Test your routes"
+title: "10. Test your routes"
 description: Run the tests that come with a Next.js SelfAuth project, then add tests for the notes routes against a separate test database, covering sign-in, ownership, validation and the admin permission, by calling your route handlers directly.
 keywords: [node test runner, npm test, integration test, test database, next.js tests, route handler test, MemoryMailer]
 ---
 
-# 9. Test your routes
+# 10. Test your routes
 
-You've checked everything by hand with curl. Tests do the same checks for you, every time you change something, in about a second.
+In this chapter you run the tests that came with the project, then add tests for the notes routes. They repeat the checks you made with curl, each time you run them, in about a second.
 
 ## The tests you already have
 
@@ -15,15 +15,17 @@ npm test
 ```
 
 ```text
-# tests 7
+# tests 8
 # suites 1
 # pass 7
 # fail 0
+# cancelled 0
+# skipped 1
 ```
 
-They live in `test/auth.smoke.test.ts` and check that your project's wiring is right: the health check answers, anonymous requests are refused, the CSRF check works, `/api/hello` is protected, and a user can register, verify, sign in and sign out. They use an in-memory store, so they need no database.
+The skipped test is the access-token round trip, which runs only when you turn tokens on. The tests live in `test/auth.smoke.test.ts` and check that your project's wiring is right: the health check answers, anonymous requests are refused, the CSRF check works, `/api/hello` is protected, and a user can register, verify, sign in and sign out. They use an in-memory store, so they need no database.
 
-They use Node's built-in test runner, so there's nothing to install, and they don't start a server. A Next.js route handler is just a function that takes a `Request` and returns a `Response`, so the tests import your `route.ts` files and call them. That's the same code Next.js runs, without the network.
+They use Node's built-in test runner, so there's nothing to install, and they don't start a server. A Next.js route handler is a function that takes a `Request` and returns a `Response`, so the tests import your `route.ts` files and call them. That's the same code Next.js runs, without the network.
 
 ## How the tests reach SelfAuth
 
@@ -197,10 +199,12 @@ npm test
 ```
 
 ```text
-# tests 12
+# tests 13
 # suites 2
 # pass 12
 # fail 0
+# cancelled 0
+# skipped 1
 ```
 
 `test.db` is in `.gitignore`, along with your other SQLite files.

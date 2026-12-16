@@ -103,36 +103,37 @@ Adding the title fell in the first row. Removing it falls in the second.
 
 ### Remove a column
 
-Say titles weren't a good idea after all. Delete the `title` line from the model.
-
-A migration that loses data needs you to confirm it in Prisma's own prompt, and `npx selfauth db generate` can't show that prompt yet: it stops with `Prisma Migrate has detected that the environment is non-interactive`. Run Prisma directly, in your terminal:
+Say titles weren't a good idea after all. Delete the `title` line from the model and generate a migration:
 
 ```bash
-npx prisma migrate dev --create-only --name remove_note_title
+npx selfauth db generate remove_note_title
 ```
 
 ```text
-⚠️  Warnings for the current datasource:
-  • You are about to drop the column `title` on the `notes` table, which still contains 1 non-null values.
-? Are you sure you want to create this migration? › (y/N)
+  ✓ Created prisma/migrations/20261216084046_remove_note_title/migration.sql; review it, then run `selfauth db plan`.
 ```
 
-Answer `y`. Prisma writes the migration without applying it:
-
-```text
-Prisma Migrate created the following migration without applying it 20261216040329_remove_note_title
-```
-
-Open the file before you do anything else. At the top, Prisma repeats its warning:
+Open the file before you do anything else. On SQLite it rebuilds the table without the column:
 
 ```sql
-/*
-  Warnings:
-
-  - You are about to drop the column `title` on the `notes` table. All the data in the column will be lost.
-
-*/
+-- RedefineTables
+PRAGMA defer_foreign_keys=ON;
+PRAGMA foreign_keys=OFF;
+CREATE TABLE "new_notes" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "owner_id" TEXT NOT NULL,
+    "text" TEXT NOT NULL,
+    "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+INSERT INTO "new_notes" ("created_at", "id", "owner_id", "text") SELECT "created_at", "id", "owner_id", "text" FROM "notes";
+DROP TABLE "notes";
+ALTER TABLE "new_notes" RENAME TO "notes";
+CREATE INDEX "notes_owner_id_idx" ON "notes"("owner_id");
+PRAGMA foreign_keys=ON;
+PRAGMA defer_foreign_keys=OFF;
 ```
+
+The `INSERT … SELECT` copies every note across, minus its title. On PostgreSQL and MySQL the file is a single `ALTER TABLE … DROP COLUMN` statement.
 
 Then see what SelfAuth thinks:
 
@@ -142,12 +143,12 @@ npx selfauth db plan
 
 ```text
 Pending migrations (1):
-  • 20261216040329_remove_note_title  (prisma/migrations/20261216040329_remove_note_title/migration.sql)
+  • 20261216084046_remove_note_title  (prisma/migrations/20261216084046_remove_note_title/migration.sql)
 
 Changes that need explicit approval:
-  ⚠ [destructive] drop_table notes — 20261216040329_remove_note_title:17
+  ⚠ [destructive] drop_table notes — 20261216084046_remove_note_title:11
       deletes a table and its rows (SQLite does this to rebuild a table when a column is dropped: check the SQL copies the data first)
-  ⚠ [destructive] rename new_notes — 20261216040329_remove_note_title:18
+  ⚠ [destructive] rename new_notes — 20261216084046_remove_note_title:12
       renames something; code and data that use the old name break
 ```
 

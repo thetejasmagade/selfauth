@@ -1,12 +1,12 @@
 ---
-title: Next.js with another backend
+title: Use the pages with another backend
 description: Use a Next.js app as the frontend of a SelfAuth Express, Fastify, Gin or Flask API. Generate it, how the proxy forwards /auth and /api to the backend at run time, the environment, the proxy count for rate limits, and deployment.
 keywords: [next.js frontend, express next.js, fastify next.js, gin next.js, flask next.js, SELFAUTH_API_TARGET, proxy.ts, same origin, trustProxy]
 ---
 
-# Next.js with another backend
+# Use the pages with another backend
 
-Next.js doesn't have to be your API. You can keep Express, Fastify, Gin or Flask for the API and use Next.js for the pages. SelfAuth generates both halves and wires them together.
+Use this page when your API is Express, Fastify, Gin or Flask and you want Next.js for the pages. SelfAuth generates both halves and wires them together. You need none of the guide's chapters, only Node.js 22.18 or newer, plus Go or Python if the API is Gin or Flask.
 
 ```bash
 npx selfauth@latest init shop --backend express --database sqlite --frontend next
@@ -58,7 +58,7 @@ The backend's address is read **when each request arrives**, not when you build.
 
 ## What you work on
 
-Everything in the [Express](/express/), [Fastify](/fastify/), [Gin](/gin/) or [Flask](/flask/) guide applies to `server/`: routes, permissions, tables, tests. In `client/`, you build pages the way [chapter 7](./frontend-page) describes, with these two differences:
+Everything in the [Express](/express/), [Fastify](/fastify/), [Gin](/gin/) or [Flask](/flask/) guide applies to `server/`: routes, permissions, tables, tests. In `client/`, you build pages the way [chapter 9](./frontend-page) describes, with these two differences:
 
 - Your API calls go through `client.api("GET", "/api/notes")` as before, and they reach the backend through the proxy.
 - The pages are `src/app/*/page.tsx` and `src/screens/*`; the browser module is `src/auth-client/`.
@@ -90,3 +90,5 @@ Set `SELFAUTH_APP_BASE_URL` on the **API** to the Next.js app's public `https://
 - **`CSRF_FAILED` on every sign-in.** `SELFAUTH_APP_BASE_URL` on the API doesn't match the address in the browser (the Next.js app's, port 5175 in development).
 - **`RATE_LIMITED` after a few sign-ins from different people.** The API's `http.trustProxy` was changed back to `false`, or `SELFAUTH_PROXY_HOPS` doesn't match your deployment.
 - **Your changes to `proxy.ts` do nothing.** Next.js reads it when the server starts: restart `npm run dev`.
+
+Back to the [Next.js guide](./).

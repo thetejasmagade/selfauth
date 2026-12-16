@@ -1,147 +1,16 @@
 ---
-title: "6. Add a table and the notes routes"
-description: Add your own notes table to a Next.js SelfAuth project with a Prisma model and a migration, review it with selfauth db plan, then write the notes route handlers, each guarded by a permission, and try them as a user and as an admin. With the MongoDB equivalent.
-keywords: [prisma model, migration, selfauth db generate, db plan, db migrate, requirePermission, authorizeResource, route handler, ownership, admin route, view_any, mongoose]
+title: "7. Build the notes routes"
+description: Write the notes route handlers for a Next.js SelfAuth project, each guarded by a permission, and try them as a user and as an admin. With the MongoDB equivalent.
+keywords: [requirePermission, authorizeResource, route handler, withAuth, ownership, admin route, view_any, mongoose, next.js]
 ---
 
-# 6. Add a table and the notes routes
+# 7. Build the notes routes
 
-Notes need somewhere to live, and routes to save and read them. The permissions from [chapter 5](./permissions) are about to earn their keep.
-
-## Add the table
-
-The workflow for any database change is always the same four steps:
-
-1. **Describe** the change in your schema.
-2. **Generate** a migration, a file of SQL that makes the change.
-3. **Review** it with `npx selfauth db plan`.
-4. **Apply** it with `npx selfauth db migrate`.
-
-::: warning SQLite: stop the server first
-SQLite can't be changed while another program has the file open. Stop `npm run dev` (Ctrl+C in its terminal) before you run `db migrate`, and start it again afterwards. PostgreSQL, MySQL and MongoDB don't mind.
-:::
-
-### Describe the table
-
-::: code-group
-
-```prisma [PostgreSQL, MySQL, SQLite: prisma/schema.prisma]
-// Add this at the end of the file.
-model Note {
-  id        String   @id @default(uuid())
-  ownerId   String   @map("owner_id")
-  text      String
-  createdAt DateTime @default(now()) @map("created_at")
-
-  @@index([ownerId])
-  @@map("notes")
-}
-```
-
-```ts [MongoDB: src/db/notes.ts (new file)]
-import { Schema, type Connection } from "mongoose";
-
-const noteSchema = new Schema(
-  {
-    ownerId: { type: String, required: true, index: true },
-    text: { type: String, required: true },
-    createdAt: { type: Date, default: Date.now },
-  },
-  // Indexes are created by `npx selfauth db migrate`, never when the server starts.
-  { autoIndex: false, versionKey: false },
-);
-
-/** The notes collection, on the connection SelfAuth uses. */
-export function noteModel(db: Connection) {
-  return db.model("Note", noteSchema, "notes");
-}
-```
-
-:::
-
-For the Prisma version: `model Note` is how your code refers to it (`db.note`); `@@map("notes")` is the table's name in the database (lowercase plural, clear of SelfAuth's `auth_` tables); `ownerId` holds the id of the user who wrote the note; and `@@index([ownerId])` makes "find this user's notes" fast, even with millions of rows.
-
-### Generate, review and apply the migration
-
-::: code-group
-
-```bash [PostgreSQL, MySQL, SQLite]
-npx selfauth db generate add_notes
-```
-
-```text [MongoDB]
-MongoDB doesn't need a migration for a new collection. It appears the
-first time you save a document. Skip to "Create the index" below.
-```
-
-:::
-
-```text
-  ✓ Created prisma/migrations/20261122060132_add_notes/migration.sql; review it, then run `selfauth db plan`.
-```
-
-Open the new file. It's plain SQL, and you should always read it (this is SQLite's version; PostgreSQL and MySQL write slightly different types):
-
-```sql
--- CreateTable
-CREATE TABLE "notes" (
-    "id" TEXT NOT NULL PRIMARY KEY,
-    "owner_id" TEXT NOT NULL,
-    "text" TEXT NOT NULL,
-    "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
--- CreateIndex
-CREATE INDEX "notes_owner_id_idx" ON "notes"("owner_id");
-```
-
-Nothing has changed in the database yet: this is only a file. Review and apply it:
-
-```bash
-npx selfauth db plan
-```
-
-```text
-Pending migrations (1):
-  • 20261122060132_add_notes  (prisma/migrations/20261122060132_add_notes/migration.sql)
-  ✓ Nothing here loses data or touches SelfAuth's tables.
-```
-
-```bash
-npx selfauth db migrate
-```
-
-```text
-  ✓ Migrations applied.
-```
-
-Finally, regenerate the Prisma client, so that your code knows about `db.note`:
-
-```bash
-npm run generate
-```
-
-Forget this step and TypeScript will tell you that `note` doesn't exist on the client.
-
-### Create the index (MongoDB)
-
-Open `src/scripts/migrate.ts`. At the top, import your model:
-
-```ts
-import { noteModel } from "../db/notes.ts";
-```
-
-Then find the line `await createIndexes(store, rateLimits);` and add one below it:
-
-```ts
-await noteModel(connection).createIndexes();
-```
-
-Now `npx selfauth db migrate` creates your index along with SelfAuth's. Run it.
+In this chapter you use the permissions from [chapter 5](./permissions) and the table from [chapter 6](./add-a-table) to write the notes routes, then try them as Maya and as Sam.
 
 ## The routes
 
-You'll write four routes, using two kinds of guard:
+The four routes use two kinds of guard:
 
 | Route | Guard | Does |
 | --- | --- | --- |
@@ -150,7 +19,7 @@ You'll write four routes, using two kinds of guard:
 | `GET /api/notes/[id]` | `authorizeResource("notes.view", …)` | Reads one note, if it's yours (or you're an admin) |
 | `GET /api/admin/notes` | `requirePermission("notes.view_any")` | Lists *everyone's* notes, for admins |
 
-`requirePermission` asks one question: *does this user have the permission?* That's enough for saving a note or listing your own. But for one note by id it isn't: Maya has `notes.view`, yet she mustn't read Sam's note just by guessing its id. `authorizeResource` asks the second question too: *is this particular note theirs?*
+`requirePermission` asks one question: *does this user have the permission?* That's enough for saving a note or listing your own. But for one note by id it isn't: Maya has `notes.view`, yet she mustn't read Sam's note by guessing its id. `authorizeResource` asks the second question too: *is this particular note theirs?*
 
 ### Save and list: `src/app/api/notes/route.ts`
 
@@ -451,8 +320,7 @@ Also try an empty note, `-d '{"text":"   "}'`. You should get `VALIDATION_FAILED
 
 - **`NOT_FOUND` for every notes URL.** The file isn't named `route.ts`, or it's in the wrong folder. The folders are the path: `src/app/api/notes/[id]/route.ts` is `/api/notes/<id>`, brackets included.
 - **`INTERNAL_ERROR`, and the terminal says `Unknown permission 'notes.create'`.** The permission isn't in `selfauth.config.ts`, or you didn't restart `npm run dev` after adding it.
-- **`Property 'note' does not exist`** from TypeScript. Run `npm run generate` after the migration.
 - **`NOT_FOUND` for every single note, even your own.** The `"note"` in `auth.policies.register("note", …)` must match the `type: "note"` in `noteId`, exactly.
 - **`Cannot read properties of undefined (reading 'note')`.** There is no database: `DATABASE_URL` isn't set in `.env`, so `db` is `undefined`.
 
-Next: [Add a page for the notes](./frontend-page)
+Next: [Change a table later](./change-a-table)

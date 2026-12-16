@@ -6,6 +6,8 @@ keywords: [npm run dev, register, verify email, login, curl, session cookie, csr
 
 # 2. Run it and sign in
 
+In this chapter you start the app, create an account in the browser, then act as a second user with `curl`: register, verify the email, sign in, call a protected route and sign out.
+
 ## Start the app
 
 ```bash
@@ -13,10 +15,10 @@ npm run dev
 ```
 
 ```text
-▲ Next.js 16.4.6 (Turbopack)
+▲ Next.js 16.5.2 (Turbopack)
 - Local:         http://localhost:3000
 - Environments: .env
-✓ Ready in 301ms
+✓ Ready in 354ms
 Using SQLite (Prisma) store.
 ```
 
@@ -38,19 +40,19 @@ curl localhost:3000/health
 
 ## Sign in with the browser
 
-Open `http://localhost:3000`. Choose **Create account**, enter an email and a password of at least eight characters, and submit. The page tells you to check your email.
+Open `http://localhost:3000`. Choose **Create account**, enter an email such as `kai@example.com` and a password of at least eight characters, and submit. The page tells you to check your email.
 
 Nothing was sent. In development the email is printed in the terminal where `npm run dev` runs:
 
 ```text
-[dev mail] to=maya@example.com kind=verification
+[dev mail] to=kai@example.com kind=verification
 Verify your email address
 Open this link to verify your email address: http://localhost:3000/verify-email#token=EXAMPLE-ONLY-this-is-not-a-real-token-0000000000
 ```
 
-Open that link in the browser. It says your email is verified. Now **Sign in**. You'll land on a page that shows your email in the header and a **Sign out** button.
+Open that link in the browser. It says "Your email address is verified." Now **Sign in**. You land on the account page, with your email and a **Sign out** button in the header.
 
-The rest of this chapter does the same with `curl`, which shows what's happening underneath. You can skip to the [next chapter](./project-tour) if you'd rather not.
+The rest of this chapter does the same with `curl` for a second user, Maya, which shows what happens underneath. You can skip to the [next chapter](./project-tour) if you'd rather not.
 
 ## Be a user for a few minutes
 
@@ -84,12 +86,7 @@ The answer is the same whether or not the email already has an account, so nobod
 
 ### Verify the email
 
-New accounts must confirm their email before they can sign in. Where the email shows up depends on the email setup in [chapter 1](./create-project#email-setup):
-
-- **No provider set up (the default).** Nothing is sent. The email is printed in the terminal where the server runs. Look there for the link ending in `#token=…`.
-- **A real provider set up.** The email arrives in the inbox of the address you registered, so register with an address you can read, not the made-up `maya@example.com` used in these examples. Check your spam folder if it's slow. If nothing arrives, open your provider's dashboard: it lists every message it received and what happened to it. To go back to printing emails in the terminal, remove the provider's variables and restart the server.
-
-Either way, the token is the part after `token=`.
+A new account has to confirm its email before it can sign in. Look at the terminal where `npm run dev` runs: SelfAuth printed Maya's email there, with a link ending in `#token=…`. The token is the part after `token=`.
 
 Try signing in before you verify, to see what happens:
 
@@ -175,6 +172,7 @@ You should have seen all of this:
 - **The page says "Loading…" and nothing else.** The page asks the server who you are, and the server isn't answering. Check the terminal where `npm run dev` runs for an error.
 - **`CSRF_FAILED`.** The request left out `X-SelfAuth-CSRF: 1`, or came from a different address than `SELFAUTH_APP_BASE_URL`. If you open the app on another port, set that variable to match.
 - **`INVALID_CREDENTIALS`.** The email or the password is wrong. SelfAuth never says which.
+- **`TOKEN_INVALID` when verifying.** You copied only part of the token, or an older one. Each registration prints a new link.
 - **`RATE_LIMITED`.** Too many tries in a short time. Wait for the window to pass (15 minutes by default; the limits are in `selfauth.config.ts`).
 
 ::: tip Only want the API?

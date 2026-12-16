@@ -6,7 +6,7 @@ keywords: [next.js project structure, selfauth files, route handlers, withAuth, 
 
 # 3. Find your way around
 
-Here's what you got. You'll only change a handful of these files, marked ★.
+In this chapter you get to know the generated files: which ones you change, which ones you leave alone, and the commands you'll run. You change only the files marked ★.
 
 ```text
 notes-app/
@@ -32,7 +32,7 @@ notes-app/
 │   │   ├── env.ts                  reads environment variables
 │   │   └── dev-config.ts           cookie settings for http://localhost
 │   ├── email/
-│   │   └── mailer.ts               ★ connects your email provider (chapter 10)
+│   │   └── mailer.ts               ★ connects your email provider (chapter 11)
 │   ├── db/
 │   │   └── store.ts                opens the database
 │   ├── http/errors.ts              error responses
@@ -42,7 +42,7 @@ notes-app/
 │   ├── schema.prisma               ★ your database tables
 │   └── migrations/                 one folder per database change
 ├── test/
-│   └── auth.smoke.test.ts          ★ tests (chapter 9)
+│   └── auth.smoke.test.ts          ★ tests (chapter 10)
 ├── next.config.ts                  Next.js settings
 ├── .env                            your local settings, never committed
 ├── package.json
@@ -59,7 +59,7 @@ With `--frontend none` there are no pages: no `layout.tsx`, `page.tsx`, `screens
 
 **`src/config/selfauth.config.ts`** holds every setting: which permissions exist, which role gets which, how long sessions last, how long passwords must be. Changing behavior almost always means changing this file, not code. The [configuration reference](/reference/config-file) lists everything.
 
-**`prisma/schema.prisma`** describes your database tables. SelfAuth's tables are already there, and you'll add your own in [chapter 6](./notes).
+**`prisma/schema.prisma`** describes your database tables. SelfAuth's tables are already there, and you'll add your own in [chapter 6](./add-a-table).
 
 **`src/auth/`** is the security core: password hashing, sessions, rate limits. It's tested by SelfAuth's suite of security checks. Read it as much as you like, but if you change it, you're on your own. `npx selfauth validate` tells you if a file there has changed.
 
@@ -71,7 +71,7 @@ In Next.js a folder called `pages` is the older Pages Router, and it would serve
 
 ## How a request flows
 
-`/auth/login` and `/api/notes` are both just route handlers. Each one is wrapped so that, before your code runs, the same steps happen in the same order:
+`/auth/login` and `/api/notes` are both route handlers. Each one is wrapped so that, before your code runs, the same steps happen in the same order:
 
 1. the response is given a request id, and a CORS preflight is answered,
 2. the session cookie is read and the user is looked up,

@@ -51,7 +51,7 @@ Your guide's "Use tokens from a mobile app or another service" chapter walks thr
 
 ## The security defaults
 
-- Passwords are hashed with Argon2id. A password must have at least 12 characters, and SelfAuth refuses common ones from a list it ships with.
+- Passwords are hashed with Argon2id. A password must have at least 8 characters by default (`authentication.password.minLength`), and SelfAuth refuses common ones from a list it ships with.
 - Sign-in, registration, password changes and password-reset requests are rate limited per account and per client address.
 - Sign-in, password-reset requests and, by default, registration answer the same way whether or not an email has an account, so nobody can probe for accounts.
 - The server checks every route you protect. Hiding a button in the frontend tidies the screen and protects nothing.
