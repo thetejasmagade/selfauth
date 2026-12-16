@@ -6,7 +6,7 @@ keywords: [production, deploy, go build, email provider, resend, NewMailer, APP_
 
 # 11. Get ready for production
 
-In production, SelfAuth is strict on purpose. The server refuses to start rather than run in an unsafe state: without a real email provider, without a database, or with an `http://` address. This chapter goes through each of those.
+In this chapter you prepare the notes app for real users. In production, the server refuses to start rather than run in an unsafe state: without a real email provider, without a database, or with an `http://` address. The steps below deal with each one.
 
 Start by asking SelfAuth what's missing:
 
@@ -17,6 +17,7 @@ npx selfauth doctor
 ```text
   ⚠ no email provider yet: implement NewMailer in internal/email/mailer.go before production
   • you changed 2 generated file(s): internal/routes/routes.go, selfauth.config.json
+  • templates 0.23.1, spec 0.1, database sqlite
 
 0 error(s), 1 warning(s).
 ```
@@ -29,7 +30,7 @@ In development, emails are printed in the terminal. In production nobody reads t
 no email provider configured: implement NewMailer in internal/email/mailer.go before running in production
 ```
 
-Open `internal/email/mailer.go`. A mailer has one method that sends one message. Here's one for [Resend](https://resend.com), using only Go's standard library. Replace the whole file with:
+Open `internal/email/mailer.go`. A mailer has one method that sends one message. This one is for [Resend](https://resend.com) and uses only Go's standard library. Replace the whole file with:
 
 ```go
 // Package email provides the application's mailer.
@@ -99,13 +100,19 @@ func NewMailer(env config.Env) (auth.Mailer, error) {
 }
 ```
 
-`MAIL_FROM` must be on a domain you've verified with Resend. Send yourself a test email before real users depend on it.
+In production it refuses to start without its two settings:
+
+```text
+RESEND_API_KEY and MAIL_FROM are required in production
+```
+
+In development, with no key set, it prints emails in the terminal as before. `MAIL_FROM` must be on a domain you've verified with Resend. Send yourself a test email before real users depend on it.
 
 Resend is one choice among many. The [email providers section](/email/) has ready-made mailers for Postmark, SendGrid, Mailgun, Brevo and any SMTP server (including Amazon SES), a template for providers that aren't listed, and [a test](/email/testing) for your mailer.
 
 ## 2. Use a production database
 
-SQLite is a single file on a single machine. That's fine for learning, but in production you'll usually want PostgreSQL (or MySQL, or MongoDB): it survives the server being replaced, and several copies of your app can share it. To switch, create a new project with `--database postgresql` and move your code across: `internal/routes/` works as it is once you change the placeholders to `$1, $2…`, and your migrations need the PostgreSQL types from [chapter 6](./add-a-table).
+SQLite is a single file on a single machine. That's fine for learning. In production you'll usually want PostgreSQL (or MySQL, or MongoDB): it survives the server being replaced, and several copies of your app can share it. To switch, create a new project with `--database postgresql` and move your code across: `internal/routes/` works as it is once you change the placeholders to `$1, $2…`, and your migrations need the PostgreSQL types from [chapter 6](./add-a-table).
 
 Whatever you choose, **back up the database before every migration.** There's no undo, as [chapter 8](./change-a-table) explained.
 
@@ -166,12 +173,14 @@ Then, in a browser:
 
 | Message | Fix |
 | --- | --- |
-| `no email provider configured` | Step 1 |
-| `DATABASE_URL is required in production` | Set `DATABASE_URL` |
-| `SELFAUTH_APP_BASE_URL must use https in production` | Use the `https://` address |
+| `no email provider configured: implement NewMailer in internal/email/mailer.go before running in production` | Step 1 |
+| `RESEND_API_KEY and MAIL_FROM are required in production` | Set both (step 3) |
+| `DATABASE_URL is required in production; the in-memory store loses all data on restart` | Set `DATABASE_URL` |
+| `SELFAUTH_APP_BASE_URL must use https in production (SEC-HTTP-002)` | Use the `https://` address |
+| `cannot read roles (did you run the migrations?): … no such table: auth_roles` | Run `go run ./cmd/migrate up`, then the seed |
 | `role "user" is missing in the database` | Run `go run ./cmd/seed` |
-| `could not start on port 3000: … address already in use` | Something else is using the port. Set `PORT`, or stop the other program. |
-| `open selfauth.config.json: no such file or directory` | Start the server in the folder that has it, or set `SELFAUTH_CONFIG` |
+| `could not start on port 3000: listen tcp :3000: bind: address already in use` | Something else is using the port. Set `PORT`, or stop the other program. |
+| `read selfauth.config.json: open selfauth.config.json: no such file or directory` | Start the server in the folder that has it, or set `SELFAUTH_CONFIG` |
 
 ## Before real users arrive
 

@@ -6,7 +6,7 @@ keywords: [gin route, add endpoint, RequireAuth, a.Context, httpx.WriteError, ht
 
 # 4. Add endpoints
 
-Your endpoints go in `internal/routes/routes.go`. Open it. It has one endpoint so far:
+In this chapter you add two endpoints of your own: one anyone can call, and one that reads what a signed-in user sends. Your endpoints go in `internal/routes/routes.go`. Open it. It has one endpoint so far:
 
 ```go
 api := r.Group("/api")
@@ -22,7 +22,7 @@ api.GET("/hello", a.RequireAuth(), func(c *gin.Context) {
 Three parts to notice:
 
 - **`a.RequireAuth()`** is a *guard*. Gin runs it before your function, and it answers `401` if nobody's signed in. Your function only runs for signed-in users.
-- **`a.Context(c)`** tells you who's calling: `.UserID`, `.User.Email` and `.Roles`, and `.Has("notes.view")` checks a permission. It's always worked out on the server from the session, so the caller can't fake it.
+- **`a.Context(c)`** tells you who's calling: `.UserID`, `.User.Email` and `.Roles`, and `.Has("notes.view")` checks a permission. SelfAuth works it out on the server from the session, so the caller can't fake it.
 - **`r.Group("/api")`** puts all of these under `/api`, so this one is `/api/hello`.
 
 ## A public endpoint
@@ -69,7 +69,7 @@ api.POST("/echo", a.RequireAuth(), func(c *gin.Context) {
 })
 ```
 
-Never trust the body. Anyone can send anything, so check the type and the size before you use it. `httpx.Body(c)` is the JSON body as a map, already size-limited and parsed by SelfAuth. The `.(string)` with `ok` checks the value really is text. `httpx.WriteError` gives the caller the same error format SelfAuth uses everywhere.
+Never trust the body. Anyone can send anything, so check the type and the size before you use it. `httpx.Body(c)` is the JSON body as a map, already size-limited and parsed by SelfAuth. The `.(string)` with `ok` checks that the value is text. `httpx.WriteError` gives the caller the same error format SelfAuth uses everywhere.
 
 Restart the server, sign in again (the commands are in [chapter 2](./run-and-sign-in)), then:
 

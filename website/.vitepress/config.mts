@@ -120,9 +120,6 @@ const sidebar: DefaultTheme.Sidebar = [
       { text: "Overview", link: "/gin/" },
       { text: "1. Create your project", link: "/gin/create-project" },
       { text: "2. Run it and sign in", link: "/gin/run-and-sign-in" },
-      { text: "Open the frontend and try it", link: "/gin/try-the-frontend" },
-      { text: "Connect your own frontend", link: "/gin/use-your-own-frontend" },
-      { text: "Use tokens from a mobile app", link: "/gin/tokens" },
       { text: "3. Find your way around", link: "/gin/project-tour" },
       { text: "4. Add endpoints", link: "/gin/endpoints" },
       { text: "5. Add permissions", link: "/gin/permissions" },
@@ -132,6 +129,14 @@ const sidebar: DefaultTheme.Sidebar = [
       { text: "9. Add a frontend page", link: "/gin/frontend-page" },
       { text: "10. Test your endpoints", link: "/gin/tests" },
       { text: "11. Get ready for production", link: "/gin/production" },
+      {
+        text: "How-to guides",
+        items: [
+          { text: "Open the frontend and try it", link: "/gin/try-the-frontend" },
+          { text: "Connect your own frontend", link: "/gin/use-your-own-frontend" },
+          { text: "Use tokens from a mobile app", link: "/gin/tokens" },
+        ],
+      },
     ],
   },
   {

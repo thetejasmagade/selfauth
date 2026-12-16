@@ -6,7 +6,7 @@ keywords: [go test, gin tests, httptest, integration test, test database, Memory
 
 # 10. Test your endpoints
 
-You've checked everything by hand with curl. Tests do the same checks for you, every time you change something, in about a second.
+In this chapter you run the tests that came with the project, then add tests for the notes endpoints. They repeat the checks you made with curl, each time you run them, in about a second.
 
 ## The tests you already have
 
@@ -15,13 +15,25 @@ go test ./...
 ```
 
 ```text
-ok  	notes-app/internal/app	0.854s
-ok  	notes-app/internal/auth	0.017s
-ok  	notes-app/internal/config	0.016s
-ok  	notes-app/internal/routes	0.015s
-ok  	notes-app/internal/store	0.011s
-…
+?   	notes-app/cmd/create-admin	[no test files]
+?   	notes-app/cmd/migrate	[no test files]
+?   	notes-app/cmd/seed	[no test files]
+?   	notes-app/cmd/server	[no test files]
+ok  	notes-app/internal/app	0.867s
+ok  	notes-app/internal/auth	0.329s
+ok  	notes-app/internal/config	0.004s
+?   	notes-app/internal/email	[no test files]
+?   	notes-app/internal/ginauth	[no test files]
+?   	notes-app/internal/httpx	[no test files]
+ok  	notes-app/internal/routes	0.011s
+ok  	notes-app/internal/store	0.008s
+ok  	notes-app/internal/store/memory	0.005s
+?   	notes-app/internal/store/migrations	[no test files]
+ok  	notes-app/internal/store/sqlstore	0.430s
+?   	notes-app/internal/store/storetest	[no test files]
 ```
+
+The `?` lines are packages without tests of their own. Go lists them and moves on.
 
 `internal/app` checks the wiring: registering, signing in and out, the CSRF check, the body limit, and that production refuses unsafe settings. `internal/routes/routes_test.go` checks that `/api/hello` needs a signed-in user. The rest test SelfAuth's core and your database store. None of them need your development database.
 
@@ -196,7 +208,7 @@ What's going on:
 - **The requests never touch the network.** `httptest` hands each one straight to the router, so the tests are fast and need no free port.
 - **`TestNotesListOnlyYourOwn` and `TestNotesHideOtherPeoplesNotes` are the important ones.** They prove that one user can't see another's notes, in the list or by id.
 
-The test reads your real `selfauth.config.json`, so it checks the permissions you actually ship.
+The test reads your real `selfauth.config.json`, so it checks the permissions you ship.
 
 ## Run them
 
@@ -206,19 +218,19 @@ go test ./internal/routes/ -v
 
 ```text
 === RUN   TestNotesRefuseAnonymous
---- PASS: TestNotesRefuseAnonymous (0.05s)
+--- PASS: TestNotesRefuseAnonymous (0.02s)
 === RUN   TestNotesListOnlyYourOwn
 --- PASS: TestNotesListOnlyYourOwn (0.18s)
 === RUN   TestNotesHideOtherPeoplesNotes
---- PASS: TestNotesHideOtherPeoplesNotes (0.14s)
+--- PASS: TestNotesHideOtherPeoplesNotes (0.13s)
 === RUN   TestNotesRejectEmptyText
---- PASS: TestNotesRejectEmptyText (0.09s)
+--- PASS: TestNotesRejectEmptyText (0.07s)
 === RUN   TestAdminListIsForAdmins
 --- PASS: TestAdminListIsForAdmins (0.07s)
 === RUN   TestHelloRequiresAuthentication
 --- PASS: TestHelloRequiresAuthentication (0.00s)
 PASS
-ok  	notes-app/internal/routes	0.543s
+ok  	notes-app/internal/routes	0.484s
 ```
 
 ::: details PostgreSQL, MySQL or MongoDB
@@ -227,10 +239,13 @@ These tests use SQLite even if your app runs on PostgreSQL or MySQL, which works
 
 ## Check it worked
 
-Break something on purpose. In `notes.go`, change the list query from `` `WHERE owner_id = ? ORDER BY created_at DESC`, a.Context(c).UserID `` to just `` `ORDER BY created_at DESC` `` and run the tests again. The ownership test fails:
+Break something on purpose. In `notes.go`, change the list query from `` `WHERE owner_id = ? ORDER BY created_at DESC`, a.Context(c).UserID `` to `` `ORDER BY created_at DESC` `` and run the tests again. The ownership test fails:
 
 ```text
---- FAIL: TestNotesListOnlyYourOwn (0.20s)
+--- FAIL: TestNotesListOnlyYourOwn (0.18s)
+    notes_test.go:123: Maya sees: map[notes:[map[… text:Not Maya's] map[… text:Buy milk]]]
+FAIL
+FAIL	notes-app/internal/routes	0.531s
 FAIL
 ```
 

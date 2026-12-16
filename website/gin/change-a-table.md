@@ -6,17 +6,17 @@ keywords: [add column, drop column, alter table, sql migration, db plan, approve
 
 # 8. Change a table later
 
-Apps change. Say notes should have an optional title. The table already has data in it, so you don't edit the migration you wrote in chapter 6. You add a new one. What's new here is learning what `db plan` lets through and what it stops you on.
+In this chapter you change a table that already holds data: you add a column, then remove it again, and see which changes `db plan` lets through and which it stops. Say notes should get an optional title. You don't edit the migration from chapter 6, because it has already run. You add a new one.
 
 ## Add a column
 
-Create `db/migrations/20261119130000_add_note_title/migration.sql`:
+Create `db/migrations/20261216110537_add_note_title/migration.sql`:
 
 ```sql
 ALTER TABLE notes ADD COLUMN title TEXT;
 ```
 
-The same line works on SQLite, PostgreSQL and MySQL. The column allows empty values, which matters: your existing notes have no title, so a required column would have nothing to put in them.
+The same line works on SQLite, PostgreSQL and MySQL. The column allows empty values. Your existing notes have no title, so a required column would have no value to put in them.
 
 Apply it:
 
@@ -26,16 +26,16 @@ npx selfauth db migrate
 
 ```text
 Pending migrations (1):
-  • 20261119130000_add_note_title  (db/migrations/20261119130000_add_note_title/migration.sql)
+  • 20261216110537_add_note_title  (db/migrations/20261216110537_add_note_title/migration.sql)
   ✓ Nothing here loses data or touches SelfAuth's tables.
-Applied: [20261119130000_add_note_title]
+Applied: [20261216110537_add_note_title]
   ✓ Migrations applied.
 ```
 
-No approval needed. The table is yours and the change deletes nothing, so `plan` has nothing to warn you about.
+The table is yours and the change deletes nothing, so `plan` has nothing to warn you about and asks for no approval.
 
 ::: tip MongoDB
-MongoDB has no columns to migrate. Add the field to the `note` struct (below) and you're done. Old documents simply don't have it.
+MongoDB has no columns to migrate. Add the field to the `note` struct (below) and you're done. Old documents don't have it.
 :::
 
 ### Use the new column
@@ -83,7 +83,7 @@ curl "${H[@]}" localhost:3000/api/notes -d '{"title":"Shopping","text":"Eggs and
 ```
 
 ```json
-{"note":{"id":"BLHTI3T7M2DNKMSSBP3BVZEA6P","ownerId":"6e811164-…","title":"Shopping","text":"Eggs and bread","createdAt":"2026-11-19T10:14:42.480939051Z"}}
+{"note":{"id":"6WXBWKUP7NDHCVEDLOB5RWRLWE","ownerId":"b55853b6-e94d-461c-83c3-3496ab2fd35f","title":"Shopping","text":"Eggs and bread","createdAt":"2026-12-16T11:05:40.888366415Z"}}
 ```
 
 Your older notes come back with `"title":null`.
@@ -98,11 +98,11 @@ Your older notes come back with `"title":null`.
 | **Deletes or rewrites data**: drops a table or column, changes a column's type, renames something, deletes rows | Needs your approval |
 | Changes one of **SelfAuth's** tables, the ones starting with `auth_` | Needs your approval |
 
-The first row is why adding the title was painless. Here's the second row.
+Adding the title fell in the first row. Removing it falls in the second.
 
 ### Remove a column
 
-You decide that titles weren't a good idea. Take the title back out of `notes.go` (the four changes above), then write a migration, `db/migrations/20261119140000_remove_note_title/migration.sql`:
+Say titles weren't a good idea after all. Take the title back out of `notes.go` (the four changes above), then write a migration, `db/migrations/20261216110548_remove_note_title/migration.sql`:
 
 ```sql
 ALTER TABLE notes DROP COLUMN title;
@@ -116,10 +116,10 @@ npx selfauth db plan
 
 ```text
 Pending migrations (1):
-  • 20261119140000_remove_note_title  (db/migrations/20261119140000_remove_note_title/migration.sql)
+  • 20261216110548_remove_note_title  (db/migrations/20261216110548_remove_note_title/migration.sql)
 
 Changes that need explicit approval:
-  ⚠ [destructive] drop_column notes — 20261119140000_remove_note_title:1
+  ⚠ [destructive] drop_column notes — 20261216110548_remove_note_title:1
       deletes a column and the data in it
 ```
 
@@ -128,6 +128,8 @@ Each finding comes with a sentence saying what it means. This time `plan` stops 
 ```bash
 npx selfauth db migrate
 ```
+
+It prints the same findings, then stops:
 
 ```text
   ✗ plan contains destructive or non-owned changes; review the findings and approve explicitly
@@ -140,7 +142,13 @@ npx selfauth db migrate --approve-destructive
 ```
 
 ```text
-Applied: [20261119140000_remove_note_title]
+Pending migrations (1):
+  • 20261216110548_remove_note_title  (db/migrations/20261216110548_remove_note_title/migration.sql)
+
+Changes that need explicit approval:
+  ⚠ [destructive] drop_column notes — 20261216110548_remove_note_title:1
+      deletes a column and the data in it
+Applied: [20261216110548_remove_note_title]
   ✓ Migrations applied.
 ```
 
@@ -154,7 +162,7 @@ Suppose you want users to have a nickname, and you write `ALTER TABLE auth_users
 
 ```text
 Changes that need explicit approval:
-  ⚠ [destructive] selfauth_table auth_users — 20261119150000_user_nickname:1
+  ⚠ [destructive] selfauth_table auth_users — 20261216110551_user_nickname:1
       changes a table SelfAuth owns (auth_…); that can break `selfauth upgrade`
 ```
 

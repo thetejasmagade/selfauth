@@ -6,7 +6,7 @@ keywords: [react page, vue page, RequireAuth, route meta permission, Can compone
 
 # 9. Add a frontend page
 
-This chapter is for projects made with `--frontend react` or `--frontend vue`. If you only built an API, skip to [chapter 10](./tests). Every Go file from the earlier chapters lives under `server/` in your project, and the pages are in `client/`. The pages are the same as for the Node backends: they only talk to your API over HTTP.
+In this chapter you add a Notes page to the generated React or Vue frontend. It's for projects made with `--frontend react` or `--frontend vue`. If you built an API only, skip to [chapter 10](./tests). The Go files from the earlier chapters live under `server/`, and the pages live in `client/`. The pages are the same as for the Node backends, because they only talk to your API over HTTP.
 
 You'll add a Notes page that:
 
@@ -253,7 +253,7 @@ Put it next to the existing Account link in the header:
 
 - **The page is blank and the console says `Failed to fetch`.** The API isn't running. Start both with `npm run dev` from the top folder, not from `client/`.
 - **`/notes` always goes to "Not allowed".** The signed-in user lacks `notes.view`. Did you run `npm run db:seed` after chapter 5?
-- **The page says `Not found.`** `server/.env` is missing, so the Go server started on the in-memory store, where the notes are left out. The `[server]` lines say `Using in-memory store`. Copy `server/.env.example` to `server/.env` and start again.
+- **The page says `Not found.`** `server/.env` is missing, so the Go server started on the in-memory store, where the notes are left out. The `[server]` lines say `Using in-memory store (set DATABASE_URL to use sqlite).` Copy `server/.env.example` to `server/.env` and start again.
 - **The email link opens a page that doesn't load.** `SELFAUTH_APP_BASE_URL` in `server/.env` must match the address the frontend runs on.
 
 Next: [Test your endpoints](./tests)

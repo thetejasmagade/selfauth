@@ -6,7 +6,7 @@ keywords: [gin project structure, go project layout, selfauth files, routes.go, 
 
 # 3. Find your way around
 
-Here's what you got. You'll only change a handful of these files, marked ★.
+In this chapter you get to know the generated files: which ones you change, which ones you leave alone, and the commands you'll run. You change only the files marked ★.
 
 ```text
 notes-app/
@@ -48,11 +48,11 @@ notes-app/
 
 **`db/migrations/`** holds your database changes as plain SQL files, one folder each. SelfAuth's own tables are in the first one. You'll add yours in [chapter 6](./add-a-table).
 
-**`internal/auth/`** is the security core: password hashing, sessions, rate limits. It's tested by SelfAuth's suite of security checks. Read it as much as you like, but if you change it, you're on your own. `npx selfauth validate` tells you if a file there has changed.
+**`internal/auth/`** is the security core: password hashing, sessions, rate limits. It's tested by SelfAuth's suite of security checks. Read it as much as you like. If you change it, SelfAuth's checks no longer cover your version. `npx selfauth validate` tells you if a file there has changed.
 
 ## How a request flows
 
-`cmd/server/main.go` is short and worth reading. It does this, in order:
+`cmd/server/main.go` is short, so read it. It does this, in order:
 
 1. reads and checks the environment variables,
 2. loads `selfauth.config.json`,
