@@ -68,9 +68,6 @@ const sidebar: DefaultTheme.Sidebar = [
       { text: "Overview", link: "/fastify/" },
       { text: "1. Create your project", link: "/fastify/create-project" },
       { text: "2. Run it and sign in", link: "/fastify/run-and-sign-in" },
-      { text: "Open the frontend and try it", link: "/fastify/try-the-frontend" },
-      { text: "Connect your own frontend", link: "/fastify/use-your-own-frontend" },
-      { text: "Use tokens from a mobile app", link: "/fastify/tokens" },
       { text: "3. Find your way around", link: "/fastify/project-tour" },
       { text: "4. Add endpoints", link: "/fastify/endpoints" },
       { text: "5. Add permissions", link: "/fastify/permissions" },
@@ -80,6 +77,14 @@ const sidebar: DefaultTheme.Sidebar = [
       { text: "9. Add a frontend page", link: "/fastify/frontend-page" },
       { text: "10. Test your endpoints", link: "/fastify/tests" },
       { text: "11. Get ready for production", link: "/fastify/production" },
+      {
+        text: "How-to guides",
+        items: [
+          { text: "Try the generated frontend", link: "/fastify/try-the-frontend" },
+          { text: "Connect your own frontend", link: "/fastify/use-your-own-frontend" },
+          { text: "Use tokens from a mobile app", link: "/fastify/tokens" },
+        ],
+      },
     ],
   },
   {

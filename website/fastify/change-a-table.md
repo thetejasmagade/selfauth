@@ -6,7 +6,7 @@ keywords: [add column, drop column, alter table, migration, db plan, approve-des
 
 # 8. Change a table later
 
-Apps change. Say notes should have an optional title. The table already has data in it, and the steps are the same as last time: describe, generate, review, apply. What's new here is learning what `db plan` lets through and what it stops you on.
+In this chapter you change a table that already holds data: you add a column, then remove it again, and see which changes `db plan` lets through and which it stops. Say notes should get an optional title. The steps are the ones from chapter 6: describe, generate, review, apply.
 
 ## Add a column
 
@@ -25,7 +25,7 @@ model Note {
 }
 ```
 
-The `?` makes it optional. That matters: your existing notes have no title, so a required column would have nothing to put in them.
+The `?` makes it optional. Your existing notes have no title, so a required column would have no value to put in them.
 
 ```bash
 npx selfauth db generate add_note_title
@@ -51,7 +51,7 @@ Pending migrations (1):
   ✓ Migrations applied.
 ```
 
-No approval needed. The table is yours and the change deletes nothing, so `plan` has nothing to warn you about. Regenerate the client:
+The table is yours and the change deletes nothing, so `plan` has nothing to warn you about and asks for no approval. Regenerate the client:
 
 ```bash
 npm run generate
@@ -71,7 +71,7 @@ const note = await db.note.create({
 });
 ```
 
-`title ?? null` turns "not sent" into an empty title. The project's TypeScript settings are strict about the difference between a missing value and an empty one, and Prisma wants `null` for "no title".
+`title ?? null` turns "not sent" into an empty title. The project's TypeScript settings tell a missing value apart from an empty one, and Prisma wants `null` for "no title".
 
 Start the server and try it:
 
@@ -86,12 +86,12 @@ curl "${H[@]}" localhost:3000/api/notes -d '{"title":"Shopping","text":"Eggs and
 Your older notes come back with `"title":null`.
 
 ::: tip MongoDB
-MongoDB has no columns to migrate. Add `title: { type: String }` to the schema in `src/db/notes.ts` and you're done. Old documents simply don't have the field.
+MongoDB has no columns to migrate. Add `title: { type: String }` to the schema in `src/db/notes.ts`. Old documents don't have the field.
 :::
 
 ## What `db plan` stops
 
-`db plan` reads the SQL of every migration that hasn't run yet. It lets your own additions through, and stops you for two kinds of change.
+`db plan` reads the SQL of each migration that hasn't run yet. It lets your own additions through and stops you for two kinds of change:
 
 | The migration… | Result |
 | --- | --- |
@@ -99,17 +99,31 @@ MongoDB has no columns to migrate. Add `title: { type: String }` to the schema i
 | **Deletes or rewrites data**: drops a table or column, changes a column's type, renames something, deletes rows | Needs your approval |
 | Changes one of **SelfAuth's** tables, the ones starting with `auth_` | Needs your approval |
 
-The first row is why adding the title was painless. Here's the second row.
+Adding the title fell in the first row. Removing it falls in the second.
 
 ### Remove a column
 
-You decide that titles weren't a good idea. Delete the `title` line from the model and generate a migration:
+Say titles weren't a good idea after all. Delete the `title` line from the model.
+
+A migration that loses data needs you to confirm it in Prisma's own prompt, and `npx selfauth db generate` can't show that prompt yet: it stops with `Prisma Migrate has detected that the environment is non-interactive`. Run Prisma directly, in your terminal:
 
 ```bash
-npx selfauth db generate remove_note_title
+npx prisma migrate dev --create-only --name remove_note_title
 ```
 
-Open the file before you do anything else. At the top, Prisma has written you a warning:
+```text
+⚠️  Warnings for the current datasource:
+  • You are about to drop the column `title` on the `notes` table, which still contains 1 non-null values.
+? Are you sure you want to create this migration? › (y/N)
+```
+
+Answer `y`. Prisma writes the migration without applying it:
+
+```text
+Prisma Migrate created the following migration without applying it 20261216040329_remove_note_title
+```
+
+Open the file before you do anything else. At the top, Prisma repeats its warning:
 
 ```sql
 /*
@@ -128,18 +142,18 @@ npx selfauth db plan
 
 ```text
 Pending migrations (1):
-  • 20261119100020_remove_note_title  (prisma/migrations/20261119100020_remove_note_title/migration.sql)
+  • 20261216040329_remove_note_title  (prisma/migrations/20261216040329_remove_note_title/migration.sql)
 
 Changes that need explicit approval:
-  ⚠ [destructive] drop_table notes — 20261119100020_remove_note_title:17
+  ⚠ [destructive] drop_table notes — 20261216040329_remove_note_title:17
       deletes a table and its rows (SQLite does this to rebuild a table when a column is dropped: check the SQL copies the data first)
-  ⚠ [destructive] rename new_notes — 20261119100020_remove_note_title:18
+  ⚠ [destructive] rename new_notes — 20261216040329_remove_note_title:18
       renames something; code and data that use the old name break
 ```
 
-Each finding comes with a sentence saying what it means. This time `plan` stops you, and for a good reason: the column's data really will be lost.
+Each finding comes with a sentence that says what it means. This time `plan` stops you, because the column's data will be gone.
 
-The two findings look more alarming than they are, because of how SQLite works. It can't drop a column directly, so Prisma builds a new `notes` table without the column, copies the rows across, drops the old table and renames the new one. That's what the `drop_table` and `rename` are. On PostgreSQL and MySQL you'd see one finding, `drop_column notes`.
+On SQLite the two findings look worse than the change is. SQLite can't drop a column directly, so Prisma builds a new `notes` table without the column, copies the rows across, drops the old table and renames the new one. Those are the `drop_table` and the `rename`. On PostgreSQL and MySQL you see one finding, `drop_column notes`.
 
 A plain `migrate` refuses:
 
@@ -151,7 +165,7 @@ npx selfauth db migrate
   ✗ plan contains destructive or non-owned changes; review the findings and approve explicitly
 ```
 
-You've read the SQL, you know the title data goes, and you're happy with that. Approve it:
+You've read the SQL and you accept that the titles go. Approve it:
 
 ```bash
 npx selfauth db migrate --approve-destructive
@@ -163,8 +177,8 @@ npx selfauth db migrate --approve-destructive
 
 Then run `npm run generate` again and take the `title` handling back out of `src/routes/notes.ts`.
 
-::: warning Don't make a habit of the flag
-`--approve-destructive` means "I've read this". Use it only after reading the findings, and never by default. Because `plan` stays quiet about harmless changes, a warning means something, so keep it that way.
+::: warning Use the flag only after reading the findings
+`--approve-destructive` means "I've read this". `plan` stays quiet about harmless changes, so each warning it prints deserves that read. Never put the flag in a script by default.
 :::
 
 ### Change a SelfAuth table
@@ -177,9 +191,9 @@ Changes that need explicit approval:
       changes a table SelfAuth owns (auth_…); that can break `selfauth upgrade`
 ```
 
-SelfAuth's tables come from its own migrations, and `selfauth upgrade` expects to find them as it left them. Edit one and a later upgrade can fail or overwrite your change. So the plan stops you and asks you to think.
+SelfAuth's tables come from its own migrations, and `selfauth upgrade` expects to find them as it left them. If you edit one, a later upgrade can fail or overwrite your change, so `plan` stops you.
 
-There's an easier way. Leave `auth_users` alone and make a table of your own that points at the user:
+Leave `auth_users` alone and make a table of your own that points at the user:
 
 ```prisma
 model Profile {
@@ -190,11 +204,11 @@ model Profile {
 }
 ```
 
-It's your table, so the migration goes straight through. Do this for anything extra you want to remember about a user.
+It's your table, so the migration goes straight through. Use a table like this for anything else you want to store about a user.
 
 ## Undoing a change
 
-There's no automatic rollback, on purpose: "undoing" a migration that dropped a column can't bring the data back. Instead:
+SelfAuth has no automatic rollback, because undoing a migration that dropped a column can't bring the data back. Instead:
 
 - **Before you apply,** delete the migration's folder and fix the schema.
 - **After you apply,** write a new migration that reverses the change. To bring the title back, add the line to the schema again and run `db generate add_note_title_again`.
@@ -202,11 +216,11 @@ There's no automatic rollback, on purpose: "undoing" a migration that dropped a 
 
 `npx selfauth db rollback` prints this same advice.
 
-## Rules of thumb
-
-- New columns should be optional, or have a default (`@default(...)`).
-- Never edit a migration that has already been applied anywhere. Add a new one.
-- Commit the `prisma/migrations/` folder. It's how your teammates and your production server get the same tables.
-- Read every `plan`. When it's quiet you're fine. When it isn't, find out why before you approve.
+::: tip Rules for changing tables
+- Make new columns optional, or give them a default (`@default(...)`).
+- Never edit a migration that has run anywhere. Add a new one.
+- Commit the `prisma/migrations/` folder. Your teammates and your production server get the same tables from it.
+- Read each `plan`, and find out why it warns before you approve.
+:::
 
 Next: [Add a frontend page](./frontend-page)
