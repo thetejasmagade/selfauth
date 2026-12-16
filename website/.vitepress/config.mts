@@ -42,9 +42,6 @@ const sidebar: DefaultTheme.Sidebar = [
       { text: "Overview", link: "/express/" },
       { text: "1. Create your project", link: "/express/create-project" },
       { text: "2. Run it and sign in", link: "/express/run-and-sign-in" },
-      { text: "Open the frontend and try it", link: "/express/try-the-frontend" },
-      { text: "Connect your own frontend", link: "/express/use-your-own-frontend" },
-      { text: "Use tokens from a mobile app", link: "/express/tokens" },
       { text: "3. Find your way around", link: "/express/project-tour" },
       { text: "4. Add endpoints", link: "/express/endpoints" },
       { text: "5. Add permissions", link: "/express/permissions" },
@@ -54,6 +51,14 @@ const sidebar: DefaultTheme.Sidebar = [
       { text: "9. Add a frontend page", link: "/express/frontend-page" },
       { text: "10. Test your endpoints", link: "/express/tests" },
       { text: "11. Get ready for production", link: "/express/production" },
+      {
+        text: "How-to guides",
+        items: [
+          { text: "Try the generated frontend", link: "/express/try-the-frontend" },
+          { text: "Connect your own frontend", link: "/express/use-your-own-frontend" },
+          { text: "Use tokens from a mobile app", link: "/express/tokens" },
+        ],
+      },
     ],
   },
   {

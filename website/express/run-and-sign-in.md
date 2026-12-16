@@ -6,6 +6,8 @@ keywords: [npm run dev, register, verify email, login, curl, session cookie, csr
 
 # 2. Run it and sign in
 
+In this chapter you start the server and act as a user with `curl`: register, verify the email, sign in, call a protected endpoint and sign out.
+
 ## Start the server
 
 ```bash
@@ -17,9 +19,9 @@ Using SQLite (Prisma) store.
 Listening on http://localhost:3000
 ```
 
-Leave this terminal running and open a second one for the rest of the chapter. The server restarts by itself when you save a file, so you rarely need to stop it.
+Leave this terminal running and open a second one for the rest of the chapter. The server restarts by itself when you save a file, and it prints one line of JSON for each request it answers.
 
-Check it's alive:
+Check that it's alive:
 
 ```bash
 curl localhost:3000/health
@@ -29,22 +31,18 @@ curl localhost:3000/health
 {"status":"ok"}
 ```
 
-## Be a user for a few minutes
+## Act as a user
 
-You'll use `curl` to do what a browser would. Two things every request needs:
+`curl` does what a browser would. Each request needs two things:
 
 - **A cookie file.** After you sign in, the server sends a session cookie. `-b jar -c jar` makes curl keep it in a file called `jar` and send it back, like a browser does.
-- **The CSRF header.** Requests that change something must carry `X-SelfAuth-CSRF: 1`. It proves the request came from your own app and not from another website. [How it works](/start/how-it-works) explains why.
+- **The CSRF header.** A request that changes something must carry `X-SelfAuth-CSRF: 1`, which another website can't add. [How it works](/start/how-it-works#the-terms-you-ll-meet) explains why.
 
-Rather than typing those options every time, put them in a variable:
+Put both in a variable so you don't type them each time:
 
 ```bash
 H=(-s -H 'Content-Type: application/json' -H 'X-SelfAuth-CSRF: 1' -b jar -c jar)
 ```
-
-::: tip On Windows
-These commands are written for bash. The easiest way to run them on Windows is Git Bash, which comes with [Git for Windows](https://git-scm.com/download/win). In PowerShell, call `curl.exe` (not `curl`, which is a different command there) and write the options out in each command.
-:::
 
 ### Register
 
@@ -57,23 +55,19 @@ curl "${H[@]}" localhost:3000/auth/register \
 {"status":"accepted"}
 ```
 
-The answer is the same whether or not the email already has an account, so nobody can use this form to find out who's registered.
+SelfAuth answers the same way whether or not the email already has an account, so nobody can use this form to find out who has registered.
 
 ### Verify the email
 
-New accounts must confirm their email before they can sign in. Where the email shows up depends on the email setup in [chapter 1](./create-project#email-setup):
+A new account has to confirm its email before it can sign in. Look at the server's terminal: SelfAuth printed the email there.
 
-- **No provider set up (the default).** Nothing is sent. The email is printed in the terminal where the server runs. Look there:
+```text
+[dev mail] to=maya@example.com kind=verification
+Verify your email address
+Open this link to verify your email address: http://localhost:5173/verify-email#token=2dyY9QRKONfzS2mUpuBS_scz9h3z5ow_yo6_5A7vg18
+```
 
-  ```text
-  Open this link to verify your email address: http://localhost:5173/verify-email#token=NQ3FSQXuhy8zERiGZZj60B6oqDKiu0KQ1F9qohuH-AQ
-  ```
-
-- **A real provider set up.** The email arrives in the inbox of the address you registered, so register with an address you can read, not the made-up `maya@example.com` used in these examples. Open the email and look for the link that ends in `#token=…`. Check your spam folder if it's slow. If nothing arrives, open your provider's dashboard: it lists every message it received and what happened to it. To go back to printing emails in the terminal, remove the provider's variables and restart the server.
-
-Either way, the token is the part after `token=`.
-
-Try signing in before you verify, to see what happens:
+Try to sign in before you verify, to see what happens:
 
 ```bash
 curl "${H[@]}" localhost:3000/auth/login \
@@ -81,7 +75,7 @@ curl "${H[@]}" localhost:3000/auth/login \
 ```
 
 ```json
-{"error":{"code":"EMAIL_NOT_VERIFIED","message":"Please verify your email address before signing in.","requestId":"6c2627e4-29fc-4518-b5dd-c722dc82df2b"}}
+{"error":{"code":"EMAIL_NOT_VERIFIED","message":"Please verify your email address before signing in.","requestId":"c3710211-d89e-44f7-9bc6-d38f101649e0"}}
 ```
 
 Copy your own token, everything after `token=`, and send it:
@@ -94,6 +88,10 @@ curl "${H[@]}" localhost:3000/auth/email/verify -d '{"token":"PASTE_YOUR_TOKEN"}
 {"status":"verified"}
 ```
 
+::: details Set up a real email provider already?
+Then the email arrives in the inbox of the address you registered, so register with an address you can read instead of `maya@example.com`. The link in it ends in `#token=…`. If nothing arrives, check your spam folder, then your provider's dashboard, which lists each message it received.
+:::
+
 ### Sign in
 
 ```bash
@@ -102,10 +100,10 @@ curl "${H[@]}" localhost:3000/auth/login \
 ```
 
 ```json
-{"user":{"id":"e930577e-5e70-47cc-8c6b-cb752ca868de","email":"maya@example.com","emailVerified":true,"state":"active","roles":["user"],"permissions":[]}}
+{"user":{"id":"367e6843-ed55-40ec-89f3-6b3494711e9f","email":"maya@example.com","emailVerified":true,"state":"active","roles":["user"],"permissions":[]}}
 ```
 
-Maya has the `user` role, which every new account gets. Her permissions list is empty for now. You'll fill it in [chapter 5](./permissions).
+Maya has the `user` role, which each new account gets. Her permissions list is empty for now. You fill it in [chapter 5](./permissions).
 
 ### Call a protected endpoint
 
@@ -119,7 +117,7 @@ curl "${H[@]}" localhost:3000/api/hello
 {"hello":"maya@example.com","database":"connected"}
 ```
 
-### See the CSRF check at work
+### Watch the CSRF check refuse a request
 
 Sign out, but leave the CSRF header out on purpose:
 
@@ -128,10 +126,10 @@ curl -s -H 'Content-Type: application/json' -b jar -c jar -X POST localhost:3000
 ```
 
 ```json
-{"error":{"code":"CSRF_FAILED","message":"Request origin could not be verified.","requestId":"e9bd2b1d-23c1-497a-ac5d-e4d37a7873de"}}
+{"error":{"code":"CSRF_FAILED","message":"Request origin could not be verified.","requestId":"6c121d24-db42-4605-a24d-34eedcb6c23d"}}
 ```
 
-This check covers every `POST`, `PUT`, `PATCH` and `DELETE` in your app, including the endpoints you'll write yourself. Now sign out properly:
+This check covers each `POST`, `PUT`, `PATCH` and `DELETE` in your app, including the endpoints you'll write. Now sign out properly:
 
 ```bash
 curl "${H[@]}" -X POST localhost:3000/auth/logout -o /dev/null -w '%{http_code}\n'
@@ -150,21 +148,16 @@ curl "${H[@]}" localhost:3000/api/hello
 ```
 
 ```json
-{"error":{"code":"UNAUTHENTICATED","message":"Authentication required.","requestId":"0234fe92-9f38-4502-9262-68b3bbd4386a"}}
+{"error":{"code":"UNAUTHENTICATED","message":"Authentication required.","requestId":"fa56af43-ebe1-4f6b-8350-29438367ebd6"}}
 ```
 
-Every error looks like this: a `code` your code can check, a `message` for people, and a `requestId` you can find in the server log. The [error codes reference](/reference/errors) lists them all.
+Each error has this shape: a `code` your code can check, a `message` for people, and a `requestId` that also appears in the server's log line for that request. The [error codes reference](/reference/errors) lists them all.
 
 ## If something went wrong
 
-- **`curl: (7) Failed to connect`.** The server isn't running, or it's on another port. Look at the first terminal.
-- **`INVALID_CREDENTIALS`.** The email or password doesn't match. SelfAuth doesn't say which one, on purpose.
-- **`RATE_LIMITED`.** You tried to sign in too many times. The limit is kept in the database, so restarting doesn't reset it. Wait 15 minutes and try again.
-- **No verification email, with a provider set up.** Check spam, then your provider's dashboard for the message. A `401` or `403` from the provider is in the server's log (a wrong key, or a sender that isn't on a verified domain). The [email guide](/email/) lists the errors for each provider. To carry on without waiting, remove the provider's variables and restart: the email is printed in the terminal again.
-- **`INVALID_TOKEN` when verifying.** You copied only part of the token, or used an older one. Each new registration or resend prints a new link.
+- **`curl: (7) Failed to connect`.** The server isn't running, or it runs on another port. Look at the first terminal.
+- **`INVALID_CREDENTIALS`.** The email or the password doesn't match. SelfAuth doesn't say which, on purpose.
+- **`TOKEN_INVALID` when verifying.** You copied only part of the token, or an older one. Each registration prints a new link.
+- **`RATE_LIMITED`.** You tried to sign in too often. SelfAuth keeps the count in the database, so a restart doesn't reset it. Wait 15 minutes.
 
-::: tip Does your project have a frontend?
-This chapter uses curl. If you created the project with a frontend, [open it in the browser](./try-the-frontend) instead. With `--frontend none`, [connect your own frontend](./use-your-own-frontend).
-:::
-
-Next: [Find your way around the files](./project-tour)
+Next: [Find your way around](./project-tour)

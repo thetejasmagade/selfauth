@@ -6,7 +6,7 @@ keywords: [access token, refresh token, JWT, bearer token, mobile app, express, 
 
 # Use tokens from a mobile app or another service
 
-The session cookie is the right choice for a website, and the generated frontends always use it. A mobile app, a desktop app or a command-line tool can't hold an `HttpOnly` cookie well. For those, SelfAuth has **access tokens**: the app signs in once and gets a short-lived access token (5 minutes) and a refresh token that gets a new pair. This chapter turns them on in your Express project and walks through the whole flow with `curl`, then shows a client.
+Use this page when a mobile app, a desktop app, a command-line tool or another server calls your API. Websites keep the session cookie, and the generated frontends use it. Those other clients can't hold an `HttpOnly` cookie well, so SelfAuth offers **access tokens**: the client signs in once and gets a short-lived access token (5 minutes) plus a refresh token that buys a new pair. This page turns them on in an Express project and walks through the flow with `curl`, then shows a client. You need no earlier chapter.
 
 Your own endpoints don't change. `auth.requireAuth` accepts a token wherever it accepts a cookie.
 
@@ -277,7 +277,7 @@ Your other services can verify an access token without calling this API, using t
 - **The server won't start: `SELFAUTH_TOKEN_SIGNING_KEY is required when authentication.tokens.enabled is true`.** Run `npx selfauth keys generate >> .env`, then restart.
 - **`… must be an EC key on curve P-256 for ES256`.** The key doesn't match `tokens.algorithm`. Generate one with `--algorithm` set to the same value.
 - **`404 NOT_FOUND` from `/auth/token`.** Tokens aren't turned on: `tokens.enabled` is missing or `false`, or the server hasn't been restarted.
-- **`CSRF_FAILED` from `/auth/token`.** The request came from a browser. Use the cookie there, or, if a browser client really needs tokens, list its origin in `tokens.allowedBrowserOrigins`.
+- **`CSRF_FAILED` from `/auth/token`.** The request came from a browser. Use the cookie there, or, if a browser client needs tokens, list its origin in `tokens.allowedBrowserOrigins`.
 - **`UNAUTHENTICATED` from `/auth/token/refresh` right after a refresh worked.** The same refresh token was sent twice, often by two requests refreshing at once. The session has ended; sign in again, and make the app refresh one request at a time.
 
-Next: [Find your way around the files](./project-tour)
+Back to the [Express guide](./), or see [Verify tokens in another service](/reference/verify-tokens) to check the tokens somewhere else.

@@ -6,7 +6,7 @@ keywords: [express route, add endpoint, requireAuth, auth.context, HttpError, va
 
 # 4. Add endpoints
 
-Your endpoints go in `src/routes/index.ts`. Open it. It has one endpoint so far:
+In this chapter you add two endpoints of your own: one anyone can call, and one that reads what a signed-in user sends. Your endpoints go in `src/routes/index.ts`. Open it. It has one endpoint so far:
 
 ```ts
 api.get("/hello", auth.requireAuth, (_req, res) => {
@@ -17,12 +17,12 @@ api.get("/hello", auth.requireAuth, (_req, res) => {
 Three parts to notice:
 
 - **`auth.requireAuth`** is a *guard*. It runs before your function and answers `401` if nobody's signed in. Your function only runs for signed-in users.
-- **`auth.context(res)`** tells you who's calling: `.userId`, `.user.email`, `.roles` and `.permissions`. It's always worked out on the server from the session, so the caller can't fake it.
-- **`app.use("/api", api)`** at the bottom puts all of these under `/api`, so this one is `/api/hello`.
+- **`auth.context(res)`** tells you who's calling: `.userId`, `.user.email`, `.roles` and `.permissions`. SelfAuth works it out on the server from the session, so the caller can't fake it.
+- **`app.use("/api", api)`** at the bottom puts all of these under `/api`, so this one is `/api/hello`. Keep your routes under `/api`: with a frontend, its development server forwards `/api` and `/auth` to Express, so these paths work from the browser without extra setup.
 
 ## A public endpoint
 
-Some endpoints don't need anyone to be signed in, like a status page. Leave the guard out. Add this above the `/hello` endpoint:
+Some endpoints don't need a signed-in user, such as a status page. Leave the guard out. Add this above the `/hello` endpoint:
 
 ```ts
 // Anyone can call this one.
@@ -31,7 +31,7 @@ api.get("/about", (_req, res) => {
 });
 ```
 
-Save. The server restarts by itself. Try it without signing in:
+Save. The server restarts by itself and prints `Restarting 'src/server.ts'`. Try the endpoint without signing in:
 
 ```bash
 curl localhost:3000/api/about
@@ -62,7 +62,11 @@ api.post("/echo", auth.requireAuth, (req, res) => {
 });
 ```
 
-Never trust the body. Anyone can send anything, so check the type and the size before you use it. Throwing an `HttpError` gives the caller the same error format SelfAuth uses everywhere, and the user never sees a stack trace.
+Anyone can send anything in a body, so check the type and the size before you use it. An `HttpError` gives the caller the same error format SelfAuth uses, and the caller never sees a stack trace.
+
+::: tip The CSRF header
+`/api/echo` is a `POST`, so SelfAuth refuses it before your code runs unless the request carries `X-SelfAuth-CSRF: 1`. That's why `H` includes the header. The generated React and Vue clients send it for you.
+:::
 
 Sign in again (the commands are in [chapter 2](./run-and-sign-in)), then:
 
@@ -96,16 +100,12 @@ curl -s -H 'Content-Type: application/json' -H 'X-SelfAuth-CSRF: 1' localhost:30
 {"error":{"code":"UNAUTHENTICATED","message":"Authentication required.","requestId":"8d9b96d4-3798-41ed-9e04-b1e014c19a6c"}}
 ```
 
-## Things to keep in mind
-
-- **Every endpoint that changes something needs the CSRF header.** That's already true for `/api/echo`. A `POST` without `X-SelfAuth-CSRF: 1` is refused before your code runs. The generated React and Vue clients send it for you.
-- **Put routes under `/api`.** With a frontend, the development server forwards `/api` and `/auth` to Express, so these paths work from the browser without extra setup.
-- **When the file grows,** move groups of routes into their own files. You'll do that for the notes in [chapter 7](./notes-endpoints).
-
 ## If something went wrong
 
-- **`NOT_FOUND`.** The path is wrong, or the file didn't save. Check the server's terminal for a restart message.
+- **`NOT_FOUND`.** The path is wrong, or the file didn't save. Check the server's terminal for `Restarting 'src/server.ts'`.
 - **`CSRF_FAILED`.** The request is a `POST` and the header is missing. Did you use `"${H[@]}"`?
 - **`HttpError is not defined`.** Add the import at the top of the file.
+
+When `src/routes/index.ts` grows, move groups of routes into their own files. You do that for the notes in [chapter 7](./notes-endpoints).
 
 Next: [Add permissions](./permissions)

@@ -8,7 +8,7 @@ keywords: [own frontend, frontend none, api only, angular, svelte, cors, credent
 
 `--frontend none` creates the API and nothing else. This page shows how to connect a frontend you already have, or are building, to it. It works for any frontend that runs in a browser: Angular, Svelte, Solid, a framework without a name, or a single HTML file.
 
-Using Vue, React or Next.js? You can generate the screens instead (`--frontend vue`), or add the client code to an existing app with [`selfauth add-frontend`](/reference/cli/add). This page is for everything else.
+Use this page when your project is an API only (`--frontend none`) and you call it from a frontend of your own. Do chapters [1](./create-project) and [2](./run-and-sign-in) first. Using Vue, React or Next.js? You can generate the screens instead (`--frontend vue`), or add the client code to an existing app with [`selfauth add-frontend`](/reference/cli/add).
 
 ## What the API expects
 
@@ -67,7 +67,7 @@ In the browser's console you'll also see a CORS error, because the API doesn't s
 }
 ```
 
-The file is `src/config/selfauth.config.ts`. The address in `SELFAUTH_APP_BASE_URL` is always trusted as well. Origins are exact: `http://localhost:4200` and `http://127.0.0.1:4200` are different, so use the one you really type in the browser.
+The file is `src/config/selfauth.config.ts`. The address in `SELFAUTH_APP_BASE_URL` is always trusted as well. Origins are exact: `http://localhost:4200` and `http://127.0.0.1:4200` are different, so use the one you type in the browser.
 
 ## 3. Let the browser reach the API
 
@@ -213,4 +213,6 @@ With the API running and your frontend open:
 
 ## Limits
 
-The session is a cookie and the CSRF check relies on the browser, so this setup is for browser frontends. A native mobile app outside a web view isn't a supported client. Token-based access for non-browser clients (API tokens) is an optional capability in the specification, and SelfAuth doesn't implement it yet.
+The session is a cookie and the CSRF check relies on the browser, so this setup is for browser frontends. A native mobile app, a desktop app or another server uses access tokens instead: see [Use tokens from a mobile app or another service](./tokens).
+
+Back to the [Express guide](./).
