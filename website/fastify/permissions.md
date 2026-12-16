@@ -6,7 +6,7 @@ keywords: [permissions, roles, rbac, admin, selfauth.config.ts, db seed, create 
 
 # 5. Add permissions
 
-Signed in or not is only the first question. The second is: *may this person do this?* SelfAuth answers that with permissions and roles.
+In this chapter you declare the notes permissions, give them to roles, and make Sam an administrator. A guard like `requireAuth` only asks whether someone is signed in. Permissions answer the next question: may this person do this?
 
 - A **permission** is a name for one action. You make up the names. The convention is `thing.action`.
 - A **role** is a group of permissions. Users have roles, and roles have permissions.
@@ -19,7 +19,7 @@ The notes app needs three permissions:
 | `notes.view` | Read your own notes | Every user |
 | `notes.view_any` | Read everyone's notes | Admins only |
 
-The `_any` ending is a SelfAuth convention for "the same action, on everyone's data, not just your own".
+The `_any` ending is a SelfAuth convention: the same action, on everyone's data instead of your own.
 
 ## Declare them
 
@@ -33,9 +33,9 @@ Open `src/config/selfauth.config.ts` and find the `authorization` section. Chang
 },
 ```
 
-Every new account gets the `user` role (that's `defaultRoles`, just below). An administrator has the `user` role *and* the `admin` role, so admins can save and read their own notes too, plus read everyone's. You don't have to repeat `notes.view` and `notes.create` under `admin`.
+Each new account gets the `user` role (that's `defaultRoles`, just below). An administrator holds the `user` role *and* the `admin` role, so admins save and read their own notes and can also read everyone's. You don't repeat `notes.view` and `notes.create` under `admin`.
 
-The admin role also comes with SelfAuth's own permissions, like managing users and their roles. Those are built in, so they're not in your list.
+The admin role also carries SelfAuth's own permissions, such as managing users and their roles. Those are built in, so they don't appear in your list.
 
 Check you didn't misspell anything:
 
@@ -43,7 +43,7 @@ Check you didn't misspell anything:
 npx selfauth validate
 ```
 
-If a role mentions a permission that isn't in the list, you'll see exactly which:
+The last line should be `All checks passed.` If a role names a permission that isn't in the list, `validate` says which one:
 
 ```text
   ✗ config authorization.roles.admin.0: role 'admin' references undefined permission 'notes.viewany'
@@ -73,11 +73,11 @@ curl "${H[@]}" localhost:3000/auth/me
 {"user":{"id":"e930577e-…","email":"maya@example.com","emailVerified":true,"state":"active","roles":["user"],"permissions":["notes.create","notes.view"]},"session":{…}}
 ```
 
-Maya now has `notes.create` and `notes.view`. Changes apply on the next request, so nobody has to sign in again.
+Maya now has `notes.create` and `notes.view`. A change applies on the next request, so nobody has to sign in again.
 
 ## Make an administrator
 
-Nobody can make themselves an admin through the API. The first administrator is made on the server, by someone with access to the database. Register a second account, Sam, and verify it the same way as in [chapter 2](./run-and-sign-in), using a second cookie file so you stay signed in as Maya:
+Nobody can make themselves an admin through the API. Someone with access to the server makes the first administrator, with a command. Register a second account, Sam, and verify it the same way as in [chapter 2](./run-and-sign-in), using a second cookie file so you stay signed in as Maya:
 
 ```bash
 A=(-s -H 'Content-Type: application/json' -H 'X-SelfAuth-CSRF: 1' -b admin-jar -c admin-jar)
@@ -114,7 +114,7 @@ Sam has both roles, and with them `notes.view_any`. You'll use Maya (`H`) and Sa
 ## If something went wrong
 
 - **The permissions list is still empty.** You didn't run `npm run db:seed`, or you ran it in another folder.
-- **`No active account with that email.`** Sam has to be registered *and* verified before `db:create-admin` works.
+- **`No active account with that email. Register and verify it first.`** Sam has to be registered *and* verified before `db:create-admin` works.
 - **`Role 'user' is missing in the database`** when the server starts. Run the seed.
 
 Next: [Add a table](./add-a-table)

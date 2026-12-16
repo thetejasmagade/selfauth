@@ -6,9 +6,9 @@ keywords: [react page, vue page, RequireAuth, route meta permission, Can compone
 
 # 9. Add a frontend page
 
-This chapter is for projects made with `--frontend react` or `--frontend vue`. If you only built an API, skip to [chapter 10](./tests). Every server file from the earlier chapters lives under `server/` in your project. The pages are in `client/`.
+In this chapter you add a Notes page to the generated React or Vue frontend. It's for projects made with `--frontend react` or `--frontend vue`. If you built an API only, skip to [chapter 10](./tests). The server files from the earlier chapters live under `server/`, and the pages live in `client/`.
 
-You'll add a Notes page that:
+The Notes page:
 
 - only opens for users with `notes.view`,
 - lists your notes and has a form to save one,
@@ -182,8 +182,8 @@ onMounted(load);
 
 The two pieces SelfAuth gives you:
 
-- **`client.api(method, path, body?)`** calls your API with the session cookie and the CSRF header already set, and turns error responses into exceptions. You never add a header yourself.
-- **`<Can permission="…">`** only shows what's inside to users with that permission. Maya won't see the "Show everyone's" button. Sam will.
+- **`client.api(method, path, body?)`** calls your API with the session cookie and the CSRF header already set, and turns error responses into exceptions, so you add no headers yourself.
+- **`<Can permission="…">`** shows what's inside only to users with that permission. Maya doesn't see the "Show everyone's" button, and Sam does.
 
 ## Add the route
 
@@ -215,7 +215,7 @@ import { NotesPage } from "./pages/NotesPage.tsx";
 
 :::
 
-A visitor who isn't signed in is sent to the sign-in page, then brought back to `/notes` afterwards. A signed-in user without `notes.view` lands on the "Not allowed" page.
+The frontend sends a visitor who isn't signed in to the sign-in page, then back to `/notes` afterwards. A signed-in user without `notes.view` lands on the "Not allowed" page.
 
 ## Add a link
 
@@ -235,13 +235,13 @@ Put it next to the existing Account link in the header:
 
 ## Check it worked
 
-1. Sign out and open `/notes`. You land on the sign-in page.
+1. Sign out and open `/notes`. You land on the sign-in page, at `/login?redirect=/notes`.
 2. Sign in as Maya. You're taken back to `/notes`. Save a note and it appears in the list. There's no "Show everyone's" button.
 3. Sign out and sign in as Sam. The button is there, and it shows Maya's notes as well as his.
 
-## Hiding isn't protecting
+## The server still does the checking
 
-`<Can>` and the route guard make the page pleasant: people don't see buttons they can't use. They don't protect anything. Anyone can open the browser's developer tools and call `/api/admin/notes` directly. What stops them is `requirePermission("notes.view_any")` on the server, from chapter 7. Always guard the API first, then hide things in the page.
+`<Can>` and the route guard keep the page tidy: people don't see buttons they can't use. Anyone can still open the browser's developer tools and call `/api/admin/notes` directly. `requirePermission("notes.view_any")` on the server, from chapter 7, refuses them. Guard the API first, then hide things in the page.
 
 ## If something went wrong
 

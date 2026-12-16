@@ -6,7 +6,7 @@ keywords: [fastify route, add endpoint, preHandler, requireAuth, auth.context, H
 
 # 4. Add endpoints
 
-Your endpoints go in `src/routes/index.ts`. Open it. It has one endpoint so far:
+In this chapter you add two endpoints of your own: one anyone can call, and one that reads what a signed-in user sends. Your endpoints go in `src/routes/index.ts`. Open it. It has one endpoint so far:
 
 ```ts
 app.get("/api/hello", { preHandler: auth.requireAuth }, async (req) => {
@@ -16,13 +16,15 @@ app.get("/api/hello", { preHandler: auth.requireAuth }, async (req) => {
 
 Three parts to notice:
 
-- **`preHandler: auth.requireAuth`** is a *guard*. Fastify runs it before your function, and it answers `401` if nobody's signed in. Your function only runs for signed-in users.
-- **`auth.context(req)`** tells you who's calling: `.userId`, `.user.email`, `.roles` and `.permissions`. It's always worked out on the server from the session, so the caller can't fake it.
-- **Whatever you return** is sent as JSON. You don't need `reply.send` unless you want a status other than `200`.
+- **`preHandler: auth.requireAuth`** is a *guard*. Fastify runs it before your function, and it answers `401` if nobody's signed in, so your function runs only for signed-in users.
+- **`auth.context(req)`** tells you who's calling: `.userId`, `.user.email`, `.roles` and `.permissions`. SelfAuth works it out on the server from the session, so the caller can't fake it.
+- **Whatever you return** goes out as JSON. You need `reply.code(...)` only for a status other than `200`.
+
+Keep your routes under `/api`: with a frontend, its development server forwards `/api` and `/auth` to Fastify, so these paths work from the browser without extra setup.
 
 ## A public endpoint
 
-Some endpoints don't need anyone to be signed in, like a status page. Leave the guard out. Add this above `/api/hello`:
+Some endpoints don't need a signed-in user, such as a status page. Leave the guard out. Add this above `/api/hello`:
 
 ```ts
 // Anyone can call this one.
@@ -31,7 +33,7 @@ app.get("/api/about", async () => {
 });
 ```
 
-Save. The server restarts by itself. Try it without signing in:
+Save. The server restarts by itself and prints `Restarting 'src/server.ts'`. Try the endpoint without signing in:
 
 ```bash
 curl localhost:3000/api/about
@@ -62,7 +64,11 @@ app.post("/api/echo", { preHandler: auth.requireAuth }, async (req) => {
 });
 ```
 
-Never trust the body. Anyone can send anything, so check the type and the size before you use it. That's why the body is read as `unknown` first: TypeScript then makes you check it before you use it. Throwing an `HttpError` gives the caller the same error format SelfAuth uses everywhere, and the user never sees a stack trace.
+Anyone can send anything in a body, so check the type and the size before you use it. Reading the body as `unknown` makes TypeScript insist on that check. An `HttpError` gives the caller the same error format SelfAuth uses, and the caller never sees a stack trace.
+
+::: tip The CSRF header and the content type
+`/api/echo` is a `POST`, so SelfAuth refuses it before your code runs unless the request carries `X-SelfAuth-CSRF: 1`. That's why `H` includes the header. The generated React and Vue clients send it for you. Fastify also refuses a body sent without `Content-Type: application/json`, with `VALIDATION_FAILED`.
+:::
 
 Sign in again (the commands are in [chapter 2](./run-and-sign-in)), then:
 
@@ -96,17 +102,17 @@ curl -s -H 'Content-Type: application/json' -H 'X-SelfAuth-CSRF: 1' localhost:30
 {"error":{"code":"UNAUTHENTICATED","message":"Authentication required.","requestId":"22d5a85d-d61c-46b4-9d90-19c10e955d51"}}
 ```
 
-## Things to keep in mind
+## Guard a whole group of routes
 
-- **Every endpoint that changes something needs the CSRF header.** That's already true for `/api/echo`. A `POST` without `X-SelfAuth-CSRF: 1` is refused before your code runs. The generated React and Vue clients send it for you.
-- **Put routes under `/api`.** With a frontend, the development server forwards `/api` and `/auth` to Fastify, so these paths work from the browser without extra setup.
-- **Want every route in a group guarded?** `auth.protectedRoutes(app, "/api/admin")` gives you a set of routes that are denied unless a guard explicitly allows each one, so a route you forget to guard is refused rather than open. The [server API reference](/reference/server-typescript) shows it.
-- **When the file grows,** move groups of routes into their own files. You'll do that for the notes in [chapter 7](./notes-endpoints).
+`auth.protectedRoutes(app, "/api/admin")` gives you a set of routes that SelfAuth denies unless a guard allows each one. A route you forget to guard is refused, not open. The [server API reference](/reference/server-typescript) shows it.
 
 ## If something went wrong
 
-- **`NOT_FOUND`.** The path is wrong, or the file didn't save. Check the server's terminal for a restart message.
+- **`NOT_FOUND`.** The path is wrong, or the file didn't save. Check the server's terminal for `Restarting 'src/server.ts'`.
 - **`CSRF_FAILED`.** The request is a `POST` and the header is missing. Did you use `"${H[@]}"`?
 - **`HttpError is not defined`.** Add the import at the top of the file.
+- **`VALIDATION_FAILED` with `Content-Type must be application/json.`** The request has no JSON content type. `H` sets it.
+
+When `src/routes/index.ts` grows, move groups of routes into their own files. You do that for the notes in [chapter 7](./notes-endpoints).
 
 Next: [Add permissions](./permissions)

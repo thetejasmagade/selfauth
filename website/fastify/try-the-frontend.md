@@ -6,7 +6,7 @@ keywords: [frontend, vue, react, next.js, localhost 5173, sign in, create accoun
 
 # Open the frontend and try it
 
-If you created your project with `--frontend vue`, `--frontend react` or `--frontend next`, it already has working screens: create account, sign in, verify email, forgot and reset password, and an account page. This page shows how to open them and try every flow in the browser, without curl.
+Use this page when your project has generated pages (`--frontend vue`, `--frontend react` or `--frontend next`) and you want to try them in the browser. Do [chapter 1](./create-project) first. The pages cover creating an account, signing in, verifying an email, resetting a password and an account page.
 
 Created the project with `--frontend none`? You have an API only. See [Connect your own frontend](./use-your-own-frontend).
 

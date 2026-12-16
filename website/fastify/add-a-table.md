@@ -6,9 +6,7 @@ keywords: [prisma model, migration, selfauth db generate, db plan, db migrate, a
 
 # 6. Add a table
 
-Notes need somewhere to live. In this chapter you'll create a `notes` table, using the same migration tools you used for SelfAuth's own tables in chapter 1.
-
-The workflow is always the same four steps:
+In this chapter you create a `notes` table for the app's data, with the same migration tools that created SelfAuth's tables in chapter 1. Each change to the database takes the same four steps:
 
 1. **Describe** the change in your schema.
 2. **Generate** a migration, a file of SQL that makes the change.
@@ -16,7 +14,7 @@ The workflow is always the same four steps:
 4. **Apply** it with `npx selfauth db migrate`.
 
 ::: warning SQLite: stop the server first
-SQLite can't be changed while another program has the file open. Stop `npm run dev` (Ctrl+C in its terminal) before you run `db migrate`, and start it again afterwards. PostgreSQL, MySQL and MongoDB don't mind.
+SQLite can't change the file while another program has it open. Stop `npm run dev` (Ctrl+C in its terminal) before you run `db migrate`, and start it again afterwards. PostgreSQL, MySQL and MongoDB don't need this.
 :::
 
 ## Describe the table
@@ -62,7 +60,11 @@ Line by line, for the Prisma version:
 - `model Note` is how your code will refer to it: `db.note`.
 - `@@map("notes")` is the table's name in the database. Lowercase plural is the usual style, and it keeps clear of SelfAuth's tables, which all start with `auth_`.
 - `ownerId` holds the id of the user who wrote the note. `@map("owner_id")` names the column in the database's style.
-- `@@index([ownerId])` makes "find this user's notes" fast, even with millions of rows.
+- `@@index([ownerId])` keeps "find this user's notes" fast, even with millions of rows.
+
+::: warning MySQL: make `text` a `TEXT` column
+On MySQL, Prisma turns `String` into `VARCHAR(191)`, and the notes endpoints accept up to 2000 characters. A longer note would fail with `Data too long for column 'text'`. Write the line as `text String @db.Text` on MySQL. SQLite doesn't accept `@db.Text`, and PostgreSQL already uses `TEXT`.
+:::
 
 ## Generate the migration
 
@@ -83,7 +85,7 @@ first time you save a document. Skip to "Create the index" below.
   ✓ Created prisma/migrations/20261119090410_add_notes/migration.sql; review it, then run `selfauth db plan`.
 ```
 
-The name, `add_notes`, is for you. Make it describe the change. Open the new file. It's plain SQL, and you should always read it:
+The name, `add_notes`, is for you, so make it describe the change. Open the new file. It's plain SQL, so read it each time:
 
 ```sql
 -- CreateTable
@@ -98,7 +100,7 @@ CREATE TABLE "notes" (
 CREATE INDEX "notes_owner_id_idx" ON "notes"("owner_id");
 ```
 
-That's SQLite. PostgreSQL and MySQL write slightly different types, but the shape is the same. Nothing has changed in the database yet: this is only a file.
+That's SQLite. PostgreSQL writes `TIMESTAMP(3)` and a named primary key, and MySQL writes backquoted names, but the shape stays the same. The database hasn't changed yet: so far this is only a file.
 
 ## Review and apply
 
@@ -112,7 +114,7 @@ Pending migrations (1):
   ✓ Nothing here loses data or touches SelfAuth's tables.
 ```
 
-`plan` reads every migration that hasn't run yet and looks for statements that could lose data (dropping a table or a column, changing a type) and for changes to SelfAuth's own tables. A new table of yours does neither, so it's clear. Apply it:
+`plan` reads each migration that hasn't run yet. It looks for statements that could lose data, such as dropping a table or a column, and for changes to SelfAuth's own tables. A new table of yours does neither, so `plan` lets it through. Apply it:
 
 ```bash
 npx selfauth db migrate
@@ -128,7 +130,7 @@ Finally, regenerate the Prisma client, so that your code knows about `db.note`:
 npm run generate
 ```
 
-Forget this step and TypeScript will tell you that `note` doesn't exist on the client.
+If you skip this step, TypeScript reports that `note` doesn't exist on the client.
 
 ## Create the index (MongoDB)
 
@@ -144,7 +146,7 @@ Then find the line `await createIndexes(store, rateLimits);` and add one below i
 await noteModel(connection).createIndexes();
 ```
 
-Now `npx selfauth db migrate` creates your index along with SelfAuth's. Run it.
+Now `npx selfauth db migrate` creates your index along with SelfAuth's. Run it. Its message counts only SelfAuth's own indexes, so it can say `Every index already exists.` while it creates yours.
 
 ## Check it worked
 
@@ -152,13 +154,17 @@ Now `npx selfauth db migrate` creates your index along with SelfAuth's. Run it.
 npx selfauth db status
 ```
 
-Both migrations should be listed as applied, with nothing pending. Start the server again with `npm run dev`.
+```text
+  ✓ Database is up to date.
+```
+
+Start the server again with `npm run dev`.
 
 ## If something went wrong
 
 - **`the SQLite database is locked`.** The server is still running. Stop it and run the command again.
 - **`Property 'note' does not exist`.** Run `npm run generate`.
-- **`No schema changes.`** from `db generate`. The schema file wasn't saved, or the model is already in an earlier migration.
-- **You made a mistake in a migration you haven't applied yet.** Delete its folder under `prisma/migrations/`, fix the schema and generate it again. Once a migration has been applied, don't edit it. Add a new one instead (that's the next chapter but one).
+- **`db generate` created a migration that says `-- This is an empty migration.`** The schema had no new changes: the file wasn't saved, or the model is already in an earlier migration. Delete that migration's folder under `prisma/migrations/`.
+- **You made a mistake in a migration you haven't applied yet.** Delete its folder under `prisma/migrations/`, fix the schema and generate it again. Once a migration has run anywhere, leave it unchanged and add a new one instead. [Chapter 8](./change-a-table) shows how.
 
 Next: [Build the notes endpoints](./notes-endpoints)
