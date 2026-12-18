@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import sys
 
+from .. import env_file
 from ..config import load_env
 from ..wsgi import build
 
@@ -12,6 +13,7 @@ from ..wsgi import build
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     try:
+        env_file.load()  # development: variables from .env (the real environment wins)
         env = load_env()
         app, stores = build()
     except Exception as error:  # noqa: BLE001 - a startup problem is shown, not a stack trace
