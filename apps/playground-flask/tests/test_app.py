@@ -27,6 +27,14 @@ def test_sign_out_ends_the_session(harness: Harness) -> None:
     assert harness.client.get("/auth/me").status_code == 401
 
 
+def test_the_session_list_shows_each_field_the_account_page_reads(harness: Harness) -> None:
+    harness.post("/auth/register", {"email": "maya@example.com", "password": PASSWORD})
+    sessions = harness.client.get("/auth/sessions").get_json()["sessions"]
+    assert len(sessions) == 1
+    assert set(sessions[0]) == {"id", "kind", "current", "createdAt", "lastSeenAt", "userAgent"}
+    assert sessions[0]["current"] is True and sessions[0]["createdAt"].endswith("Z")
+
+
 def test_a_wrong_password_is_refused_with_the_same_answer_as_an_unknown_account(harness: Harness) -> None:
     harness.post("/auth/register", {"email": "maya@example.com", "password": PASSWORD})
     harness.client.delete_cookie(harness.config.authentication.sessions.cookie.name)
