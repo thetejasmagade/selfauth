@@ -1,12 +1,12 @@
 ---
 title: Use tokens from a mobile app or another service
 description: Turn on SelfAuth's access tokens in a Flask project, sign in for a token pair with curl, call your API with a bearer token, refresh and revoke, and build a mobile or desktop client that keeps the refresh token safe.
-keywords: [access token, refresh token, JWT, bearer token, mobile app, flask, selfauth keys generate, --tokens, React Native, iOS Keychain, Android Keystore]
+keywords: [access token, refresh token, JWT, bearer token, mobile app, flask, python, selfauth keys generate, --tokens, React Native, iOS Keychain, Android Keystore]
 ---
 
 # Use tokens from a mobile app or another service
 
-The session cookie is the right choice for a website, and the generated frontends always use it. A mobile app, a desktop app or a command-line tool can't hold an `HttpOnly` cookie well. For those, SelfAuth has **access tokens**: the app signs in once and gets a short-lived access token (5 minutes) and a refresh token that gets a new pair. This chapter turns them on in your Flask project and walks through the whole flow with `curl`, then shows a client.
+Use this page when a mobile app, a desktop app, a command-line tool or another server calls your API. Websites keep the session cookie, and the generated frontends use it. Those other clients can't hold an `HttpOnly` cookie well, so SelfAuth offers **access tokens**: the client signs in once and gets a short-lived access token (5 minutes) plus a refresh token that buys a new pair. This page turns them on in a Flask project and walks through the flow with `curl`, then shows a client. You need no earlier chapter.
 
 Your own endpoints don't change. `@auth.require_auth` accepts a token wherever it accepts a cookie.
 
@@ -42,7 +42,7 @@ The command prints a comment with the public key and one line for `.env`:
 SELFAUTH_TOKEN_SIGNING_KEY='{"kty":"EC","x":"tFyy…","y":"R_u2…","crv":"P-256","d":"CILA…"}'
 ```
 
-Stop the server with Ctrl+C and start it again (`python -m app.cmd.server`). It loads `.env` when it starts.
+Stop the server with Ctrl+C and start it again with `python -m app.cmd.server`. It reads `.env` when it starts.
 
 Without the key the server refuses to start, and says why. `npx selfauth doctor` checks the key the same way.
 
@@ -64,7 +64,7 @@ curl -s localhost:3000/auth/token -H 'Content-Type: application/json' \
 - **`accessToken`** is a JWT that proves who Maya is for the next `expiresIn` seconds.
 - **`refreshToken`** gets a new pair later. It's a random value, not a JWT, and it works only once.
 
-Put them in variables for the rest of the chapter, pasting your own values:
+Put them in variables for the rest of the page, pasting your own values:
 
 ```bash
 ACCESS='eyJhbGciOiJFUzI1NiIs…'
@@ -111,15 +111,15 @@ curl -s localhost:3000/auth/sessions -H "Authorization: Bearer $ACCESS"
 ```
 
 ```json
-{"sessions":[{"id":"f1c5c3e1-9deb-4169-8a18-f9371c735d3c","kind":"token","current":true,"createdAt":"2026-12-11T07:33:49.136Z","lastSeenAt":"2026-12-11T07:33:49.136Z","userAgent":"curl/8.5.0"}]}
+{"sessions":[{"id":"9bcf671e-9eff-4a72-ae65-51a4f695a80b","kind":"token","current":true,"createdAt":"2026-12-18T14:51:06.843Z","lastSeenAt":"2026-12-18T14:51:06.843Z","userAgent":"curl/8.5.0"}]}
 ```
 
 A token session is a session like any other: signing out everywhere, a password reset or suspending the account ends it at once, and the next request with its access token is refused. A token that's been changed, has expired or belongs to an ended session gets a `401`:
 
 ```text
-HTTP/1.1 401 Unauthorized
-WWW-Authenticate: Bearer error="invalid_token"
-{"error":{"code":"UNAUTHENTICATED","message":"Authentication required.","requestId":"23c22bf4-c81f-4684-9ee5-a6b913dbefa0"}}
+HTTP/1.1 401 UNAUTHORIZED
+Www-Authenticate: Bearer error="invalid_token"
+{"error":{"code":"UNAUTHENTICATED","message":"Authentication required.","requestId":"361ce7bc-3ed9-42d1-adbf-32f1151b0eb3"}}
 ```
 
 ## Refresh before it expires
@@ -276,10 +276,10 @@ Your other services can verify an access token without calling this API, using t
 
 ## If something went wrong
 
-- **The server won't start: `SELFAUTH_TOKEN_SIGNING_KEY is required when authentication.tokens.enabled is true`.** Run `npx selfauth keys generate >> .env`, then restart.
-- **`… must be an EC key on curve P-256 for ES256`.** The key doesn't match `tokens.algorithm`. Generate one with `--algorithm` set to the same value.
+- **The server won't start: `SELFAUTH_TOKEN_SIGNING_KEY is required when authentication.tokens.enabled is true (JWT-KEY-002)`.** Run `npx selfauth keys generate >> .env`, then restart.
+- **`SELFAUTH_TOKEN_SIGNING_KEY must be an EC key on curve P-256 for ES256 (JWT-KEY-002)`.** The key doesn't match `tokens.algorithm`. Generate one with `--algorithm` set to the same value.
 - **`404 NOT_FOUND` from `/auth/token`.** Tokens aren't turned on: `tokens.enabled` is missing or `false`, or the server hasn't been restarted.
-- **`CSRF_FAILED` from `/auth/token`.** The request came from a browser. Use the cookie there, or, if a browser client really needs tokens, list its origin in `tokens.allowedBrowserOrigins`.
+- **`CSRF_FAILED` from `/auth/token`.** The request came from a browser. Use the cookie there, or, if a browser client needs tokens, list its origin in `tokens.allowedBrowserOrigins`.
 - **`UNAUTHENTICATED` from `/auth/token/refresh` right after a refresh worked.** The same refresh token was sent twice, often by two requests refreshing at once. The session has ended; sign in again, and make the app refresh one request at a time.
 
-Next: [Find your way around the files](./project-tour)
+Back to the [Flask guide](./), or see [Verify tokens in another service](/reference/verify-tokens) to check the tokens somewhere else.
