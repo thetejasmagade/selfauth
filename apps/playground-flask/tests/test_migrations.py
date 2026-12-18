@@ -65,7 +65,8 @@ def test_your_own_tables_and_rows_are_untouched(sqlite_url, schema) -> None:
     db.execute("CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT)")
     db.execute("INSERT INTO notes (body) VALUES ('keep me')")
     db.close()
-    migrations.migrate(sqlite_url, schema)
+    # Only SelfAuth's migrations: yours may create a notes table of their own.
+    migrations.migrate(sqlite_url, [m for m in schema if "_selfauth_" in m.name])
     db = Database(sqlite_url)
     assert db.query("SELECT body FROM notes") == [("keep me",)]
     tables = {r[0] for r in db.query("SELECT name FROM sqlite_master WHERE type = 'table'")}
