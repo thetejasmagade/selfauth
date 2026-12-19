@@ -1,5 +1,11 @@
 # @selfauth/spec
 
+## 0.23.2
+
+### Patch Changes
+
+- a4f8f1c: SEC-PWPOLICY-001 now states the default minimum password length as 8 characters, matching the configuration schema and CONFIGURATION_SPEC. The code is unchanged.
+
 ## 0.23.1
 
 No changes in this release.
