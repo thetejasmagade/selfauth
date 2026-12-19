@@ -476,8 +476,8 @@ class Service:
         sessions = self.d.store.list_active_sessions(a.user_id, self.now())
         return [
             {
-                "id": s.id, "kind": s.kind, "current": s.id == a.session.id,  # kind: JWT-OPS-005 "createdAt": iso(s.created_at),
-                "lastSeenAt": iso(s.last_seen_at), "userAgent": s.user_agent,
+                "id": s.id, "kind": s.kind, "current": s.id == a.session.id,  # kind: JWT-OPS-005
+                "createdAt": iso(s.created_at), "lastSeenAt": iso(s.last_seen_at), "userAgent": s.user_agent,
             }
             for s in sessions
         ]
