@@ -6,13 +6,13 @@ keywords: [frontend, vue, react, next.js, localhost 5173, sign in, create accoun
 
 # Open the frontend and try it
 
-If you created your project with `--frontend vue`, `--frontend react` or `--frontend next`, it already has working screens: create account, sign in, verify email, forgot and reset password, and an account page. This page shows how to open them and try every flow in the browser, without curl.
+Use this page when your project has generated pages (`--frontend vue`, `--frontend react` or `--frontend next`) and you want to try them in the browser. Do [chapter 1](./create-project) first, or the Run steps in your project's README. The pages cover creating an account, signing in, verifying an email, resetting a password and an account page.
 
 Created the project with `--frontend none`? You have an API only. See [Connect your own frontend](./use-your-own-frontend).
 
 ## 1. Start the project
 
-The first time, follow the "Run" steps in the README of your project (or [chapter 1](./create-project)): install, copy `.env.example` to `.env`, migrate and seed. After that, one command starts everything. Run it from the top folder of the project:
+The first time, follow the Run steps in your project's README: `npm install`, create the server's virtual environment in `server/.venv` and install `server/requirements-dev.txt` into it, copy `server/.env.example` to `server/.env`, then `npm run db:migrate` and `npm run db:seed`. After that, one command starts everything. Run it from the top folder of the project:
 
 ```bash
 npm run dev
@@ -21,8 +21,8 @@ npm run dev
 This starts the API and the frontend together. Wait until both have announced themselves. With a Vue or React frontend that looks like this:
 
 ```text
-[server] Listening on http://localhost:3000
 [client]   ➜  Local:   http://localhost:5173/
+[server] Listening on http://localhost:3000
 ```
 
 Leave this terminal open. You'll need it in step 4.
@@ -41,7 +41,7 @@ The examples on this page show Vue's address, `5173`. With React, read `5174` wh
 
 Two things catch people out here:
 
-- **Use `localhost`, not `127.0.0.1`.** The API trusts the one address in `SELFAUTH_APP_BASE_URL` (`http://localhost:5173` by default). Open the app as `http://127.0.0.1:5173` and every sign-in fails with `CSRF_FAILED`. If you must use another address, set `SELFAUTH_APP_BASE_URL` to it in `.env` (in `server/.env` for a project with a `server/` folder) and restart. With a Next.js frontend you won't even see that error: in development the page stays on "Loading…" when opened as `127.0.0.1`, because Next.js only accepts its own `localhost` address. Open `localhost` instead.
+- **Use `localhost`, not `127.0.0.1`.** The API trusts the one address in `SELFAUTH_APP_BASE_URL` (`http://localhost:5173` by default). Open the app as `http://127.0.0.1:5173` and every sign-in fails with `CSRF_FAILED`. If you must use another address, set `SELFAUTH_APP_BASE_URL` to it in `.env` (in `server/.env` for a project with a `server/` folder) and restart. With a Next.js frontend you won't see that error: in development the page stays on "Loading…" when opened as `127.0.0.1`, because Next.js only accepts its own `localhost` address. Open `localhost` instead.
 - **`http://localhost:3000` shows an error.** That's the API, which has no page at its root, so it answers `{"error":{"code":"NOT_FOUND",...}}`. The pages are on the frontend's address.
 
 ## 3. Create an account
@@ -84,7 +84,7 @@ Choose **Sign in**, enter the same email and password. You land on the account p
 
 The top bar now shows **Account**, your email and **Sign out**.
 
-Now open `http://localhost:5173/account` in a private window where you aren't signed in. You're sent to `/login?redirect=/account`, and after you sign in you come back to the account page. Pages that need a session are guarded like this. The API checks every request on its own too, so the guard is a convenience for your users and not what protects your data.
+Now open `http://localhost:5173/account` in a private window where you aren't signed in. You're sent to the sign-in page (`/login?redirect=…`), and after you sign in you come back to the account page. Pages that need a session are guarded like this. The API checks every request on its own too, so the guard is a convenience for your users and not what protects your data.
 
 ## 6. Sign out, and reset a password
 
@@ -123,4 +123,4 @@ The generated screens have no admin page, because administration is done through
 | No verification link in the terminal | You may have set up an email provider, so the email went to the inbox. Otherwise look for the line starting `[dev mail]` further up. | Check the inbox and spam folder, or remove the provider's variables and restart. |
 | Sign-in says the email isn't verified | You haven't opened the link yet, or you used an older one. Each new sign-up or resend prints a new link. | Use the newest link in the terminal. |
 
-Next: read the [client reference](/reference/client) to see what the generated frontend gives you.
+Back to the [Flask guide](./), on to [add your own page](./frontend-page), or read the [client reference](/reference/client) to see what the generated frontend gives you.

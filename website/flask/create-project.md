@@ -1,10 +1,12 @@
 ---
 title: "1. Create your project"
-description: Generate a Flask (Python) project with SelfAuth, create a virtual environment, load its settings, create the database and seed the roles.
+description: Generate a Flask (Python) project with SelfAuth, create a virtual environment, copy its settings, create the database and seed the roles.
 keywords: [selfauth init, flask, python, venv, pip, create project, sqlite, db migrate, seed]
 ---
 
 # 1. Create your project
+
+In this chapter you generate the project, install what it needs into a virtual environment and create its database. At the end, `selfauth validate` confirms that everything is in place.
 
 ## Generate it
 
@@ -14,7 +16,13 @@ Open a terminal in the folder where you keep your projects and run:
 npx selfauth@latest init notes-app --backend flask --database sqlite --frontend none
 ```
 
-`notes-app` is the name of the new folder. SelfAuth shows you the list of files it's about to create and writes them. If you leave out the options, `npx selfauth@latest init notes-app` asks you the same questions one at a time.
+`notes-app` names the new folder. SelfAuth lists the files as it writes them and finishes with:
+
+```text
+  ✓ Created 60 files and selfauth.manifest.json
+```
+
+Leave out the options and `npx selfauth@latest init notes-app` asks the same questions one at a time.
 
 ::: details Using PostgreSQL, MySQL or MongoDB instead?
 Change `--database`:
@@ -23,11 +31,11 @@ Change `--database`:
 npx selfauth@latest init notes-app --backend flask --database postgresql --frontend none
 ```
 
-The values are `postgresql`, `mysql`, `sqlite`, `mongodb` and `memory`. You'll need an empty database ready, and in the next step you'll put its address in `.env`. The project installs only the Python library for the database you chose.
+The values are `postgresql`, `mysql`, `sqlite`, `mongodb` and `memory`. Create an empty database first. In a moment you put its address in `.env`. The project's `requirements.txt` lists only the Python driver for the database you chose.
 :::
 
-::: details Want a frontend?
-`--frontend none` gives you the API only, and [Connect your own frontend](./use-your-own-frontend) shows how to use it from a frontend of your own. Use `--frontend react`, `vue` or `next` instead to get ready-made sign-in pages, and then see [Open the frontend and try it](./try-the-frontend). The project then has a `server/` folder for the Flask app and a `client/` folder for the pages, so paths in this guide gain a `server/` prefix.
+::: details Want React or Vue pages too?
+Use `--frontend react` or `--frontend vue`. The project then has two folders: `server/` holds the Python code and `client/` holds the pages. Every Python file this guide mentions sits inside `server/`, so `app/routes.py` becomes `server/app/routes.py`, and the virtual environment lives in `server/.venv`. The project's README lists the first-run steps, and [chapter 9](./frontend-page) explains the rest. To try the pages in a browser, see [Open the frontend and try it](./try-the-frontend).
 :::
 
 ## A virtual environment
@@ -52,7 +60,9 @@ pip install -r requirements-dev.txt
 
 :::
 
-`requirements.txt` lists what the server needs (Flask, an Argon2 library for passwords, a production web server and your database's driver). `requirements-dev.txt` adds `pytest` for the tests. Your prompt now starts with `(.venv)`. Every command in this guide assumes the environment is active.
+`requirements.txt` lists what the server needs: Flask, an Argon2 library for passwords, `cryptography` for access tokens, the Waitress web server and your database's driver. `requirements-dev.txt` adds `pytest` for the tests.
+
+Your prompt now starts with `(.venv)`. Every `python` command in this guide expects the environment to be active. Open a new terminal and you need to run the `source` (or `Activate.ps1`) line again.
 
 ## Your settings
 
@@ -70,58 +80,94 @@ Copy-Item .env.example .env
 
 :::
 
-`.env` holds settings that differ between your computer and production: the port, your frontend's address, and the database address. For SQLite, check that `DATABASE_URL=file:./app.db` is there. The server reads `.env` by itself when it starts; settings you've already put in your shell win over the file.
+`.env` holds the settings that differ between your computer and production: the port, your frontend's address and the database address. For SQLite it already points at a file called `app.db`, so you can leave it as it is. The server, the Python commands and `npx selfauth db` all read `.env` by themselves. A variable you've already set in your terminal wins over the file.
 
 ::: details The DATABASE_URL for other databases
+Open `.env` and set `DATABASE_URL` to your database:
+
 ```ini
-DATABASE_URL=postgresql://user:password@localhost:5432/notes
-DATABASE_URL=mysql://user:password@localhost:3306/notes
+# PostgreSQL
+DATABASE_URL=postgresql://postgres:secret@localhost:5432/notes
+# MySQL
+DATABASE_URL=mysql://root:secret@localhost:3306/notes
+# MongoDB
 DATABASE_URL=mongodb://localhost:27017/notes
 ```
 :::
 
-## Create SelfAuth's tables and roles
+## Create the database
+
+A *migration* is a file of SQL that changes the database, and the project comes with two in `db/migrations/`: one creates SelfAuth's tables (users, sessions, roles and so on), and the other adds the tables for access tokens. Look at them first:
 
 ```bash
-python -m app.cmd.migrate status
-python -m app.cmd.migrate up
+npx selfauth db plan
+```
+
+```text
+Pending migrations (2):
+  • 20261116085533_selfauth_init  (db/migrations/20261116085533_selfauth_init/migration.sql)
+  • 20261210065756_selfauth_tokens  (db/migrations/20261210065756_selfauth_tokens/migration.sql)
+  ✓ Nothing here loses data or touches SelfAuth's tables.
+```
+
+`plan` reads each migration and tells you whether it would lose data. These two wouldn't, so apply them:
+
+```bash
+npx selfauth db migrate
+```
+
+```text
+Pending migrations (2):
+  • 20261116085533_selfauth_init  (db/migrations/20261116085533_selfauth_init/migration.sql)
+  • 20261210065756_selfauth_tokens  (db/migrations/20261210065756_selfauth_tokens/migration.sql)
+  ✓ Nothing here loses data or touches SelfAuth's tables.
+Applied: [20261116085533_selfauth_init 20261210065756_selfauth_tokens]
+  ✓ Migrations applied.
+```
+
+Then write the roles from your configuration into the database:
+
+```bash
 python -m app.cmd.seed
 ```
 
 ```text
-applied: []
-pending: [20261116085533_selfauth_init]
-Applied: [20261116085533_selfauth_init]
 Synchronized roles: ['admin', 'user']
 ```
 
-`migrate up` creates SelfAuth's tables (they all start with `auth_`). `seed` writes the roles and permissions from `selfauth.config.json` into the database. The server never does either by itself, so you decide when your database changes.
+The server never migrates or seeds by itself, so you decide when your database changes. `python -m app.cmd.migrate up` applies migrations too, without the review. The steps that `init` printed use it, and so does the deploy in chapter 11.
 
-## Email setup
+::: tip MongoDB
+MongoDB has no SQL migrations. `npx selfauth db migrate` creates the indexes SelfAuth needs instead, such as the one that keeps emails unique. The commands stay the same.
+:::
 
-SelfAuth sends two kinds of email: the link to verify an address after sign-up, and the link to reset a password. **You don't have to set anything up yet.** In development nothing is sent: each email is printed in the terminal where the server runs, one-time link included, so you can click it yourself. You'll see this in the next chapter.
+## Email in development
 
-Real email is needed before production, because the server refuses to start in production without a mailer. The mailer is one small file you own, `app/mailer.py` (`server/app/mailer.py` if you chose a frontend).
-For real email, pick a provider ([Resend](/email/resend) is the quickest to start with), replace the mailer file with the code on its page and set the variables it lists. For Resend that is two lines in `.env` (`server/.env` with a frontend):
+SelfAuth sends two kinds of email: a link to verify an address after sign-up, and a link to reset a password. You don't need an email provider to follow this guide. In development, SelfAuth prints each email in the terminal where the server runs, one-time link included, and you open the link yourself. You'll see this in the next chapter.
 
-```ini
-RESEND_API_KEY=re_your_key_here
-MAIL_FROM=Notes <login@mail.example.com>
-```
-
-With a key set, every email goes through the provider, in development too. Remove the lines to go back to printing them in the terminal.
-
-That's all you need to know for now. For every provider, the variables each one needs, testing your mailer and fixing delivery problems, see the [detailed email setup guide](/email/).
+Production needs a real provider, and the server refuses to start there without one. [Chapter 11](./production#_1-send-real-email) sets one up, and [Send real email](/email/) covers each provider.
 
 ## Check it worked
 
 ```bash
-python -m app.cmd.migrate status
+npx selfauth validate
 ```
 
 ```text
-applied: [20261116085533_selfauth_init]
-pending: []
+  ✓ selfauth configuration is valid
+  ✓ 59 generated file(s) unchanged
+
+All checks passed.
 ```
+
+You now have a Python API with sign-up and sign-in. In the next chapter you start it and try it.
+
+## If something went wrong
+
+- **`npm warn exec The following package was not found and will be installed: selfauth@…`** The first `npx selfauth` inside the project downloads the CLI once. That's expected.
+- **`ModuleNotFoundError: No module named 'argon2'`** (or `flask`). The virtual environment isn't active in this terminal. Run `source .venv/bin/activate` (`.venv\Scripts\Activate.ps1` on Windows) and try again.
+- **`DATABASE_URL is not set, so there is no database to connect to.`** You skipped copying `.env.example` to `.env`, or ran the command outside the `notes-app` folder.
+- **`python3: command not found`.** Python isn't installed, or isn't on your `PATH`. On Windows the command is `python`.
+- **`connection refused`** (PostgreSQL, MySQL, MongoDB). The database isn't running, or the address, user or password in `DATABASE_URL` is wrong.
 
 Next: [Run it and sign in](./run-and-sign-in)
