@@ -77,6 +77,8 @@ As in the TypeScript API, only `RequirePermission` and `AuthorizeResource` count
 
 `store.New(ctx, cfg, env)` opens the database from `adapter.database` (PostgreSQL, MySQL, SQLite or MongoDB) when `DATABASE_URL` is set, and the in-memory store in development otherwise. In production without `DATABASE_URL` it returns an error. A store implements the `auth.Store` and `auth.RateLimitStore` interfaces, and `internal/store/storetest` holds the shared tests every store has to pass.
 
+`store.Connect(ctx, database, url)` opens one database by name, without the in-memory fallback. The guide's tests use it with a temporary SQLite file.
+
 `Stores.DB` is your routes' handle on the same database: `DB.SQL` is a `*sql.DB` on PostgreSQL, MySQL and SQLite, `DB.Mongo` a `*mongo.Database` on MongoDB. Both are nil on the in-memory store. `routes.Register` receives it as `db`.
 
 ## Example: a guarded route

@@ -15,6 +15,7 @@ This is the API of the code `selfauth init --backend next` puts in your project:
 | `src/app/auth/[[...path]]/route.ts` | The one route handler for every `/auth` route. The folder must match `http.basePath`. Exports `GET`, `POST`, `PUT`, `PATCH`, `DELETE` and `OPTIONS` |
 | `src/app/api/[[...path]]/route.ts` | Answers any `/api` path that has no route of its own with the standard `NOT_FOUND` error, instead of Next.js's HTML page |
 | `src/app/api/**/route.ts` | Your routes |
+| `src/app/health/route.ts` | `GET /health` |
 | `src/lib/auth.ts` | `getSelfAuth()` and `withAuth(...)` |
 | `src/instrumentation.ts`, `src/lib/start.ts` | Start SelfAuth when the server boots, and stop a production server that can't |
 | `src/auth/next/index.ts` | The binding: cookies, CORS, CSRF, the `/auth` routes, the guards |
@@ -56,6 +57,7 @@ Two consequences to know:
 | `policies.register(type, policy)` | Registers a resource policy. Registering a type again replaces it, so a route file that registers its policy when its handler is built survives hot reload |
 | `service` | The framework-independent core behind the routes, for custom flows |
 | `hasher` | The configured Argon2id password hasher (for example, to hash a seeded admin password) |
+| `tokens` | The access-token signer and verifier when [the token profile](./access-tokens) is on, otherwise `undefined` |
 
 `call` is `{ auth, params }`. `params` holds the dynamic segments of the path: for `src/app/api/notes/[id]/route.ts` it's `{ id: "…" }` (a `[...rest]` segment is an array).
 
@@ -98,7 +100,8 @@ Anything that isn't an IP address is treated as unknown, so it can never become 
 | `logger` | Optional: receives one line per request and one per unexpected error (never bodies or query strings) |
 | `rateLimitStore` | Optional: `PrismaRateLimitStore` to share limits across instances |
 | `csrfSecret`, `csrfSecretPrevious` | Optional: for `http.csrf.mode` `"token"`, and for secret rotation |
+| `tokenSigningKey`, `tokenSigningKeyPrevious` | Optional: `SELFAUTH_TOKEN_SIGNING_KEY` and the previous key. The first is required with the token profile |
 | `clock` | Optional: for tests (`ManualClock`) |
 | `socketAddress` | Optional: the TCP peer address, for platforms that expose it. Tests pass `() => "127.0.0.1"` |
 
-In production, `createAuth` throws unless the session cookie is `secure` and `appBaseUrl` uses `https`.
+In production, `createAuth` throws unless the session cookie is `secure` and `appBaseUrl` uses `https`. With the token profile on, it also throws when the signing key is missing or unusable.

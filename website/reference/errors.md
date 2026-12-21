@@ -1,6 +1,6 @@
 ---
 title: Error codes
-description: Every error code the SelfAuth API returns with its HTTP status, when it happens and how to handle it. The error envelope, rules for clients and which codes are safe from account enumeration.
+description: Every error code the SelfAuth API returns, with its HTTP status, when it happens and how to handle it. The error envelope, the token routes, why some codes are vague, and how to return the same errors from your own routes.
 keywords: [error codes, INVALID_CREDENTIALS, UNAUTHENTICATED, FORBIDDEN, CSRF_FAILED, RATE_LIMITED, TOKEN_INVALID, error envelope]
 ---
 
@@ -13,12 +13,18 @@ Every failed request returns JSON shaped like this:
 ```json
 {
   "error": {
-    "code": "INVALID_CREDENTIALS",
-    "message": "Email or password is incorrect.",
-    "requestId": "4f9b2df3-8a60-45ba-a5c0-b8a144b03d3a",
+    "code": "VALIDATION_FAILED",
+    "message": "Enter a valid email address.",
+    "requestId": "5279814e-a4a1-40f1-a26e-48985521adfd",
     "details": [{ "field": "email", "issue": "invalid_format" }]
   }
 }
+```
+
+That's `POST /auth/register` with `"email":"nope"`. A wrong password at sign-in has no `details`:
+
+```json
+{"error":{"code":"INVALID_CREDENTIALS","message":"Email or password is incorrect.","requestId":"0c8a52f1-93aa-4584-8914-8ad02f229c85"}}
 ```
 
 | Field | Meaning |
@@ -70,7 +76,7 @@ The [token routes](./http#access-tokens) use the same envelope and codes. What t
 
 ## Why some codes are vague
 
-Nobody should be able to tell whether an email has an account. The codes that could give that away are intentionally vague:
+Nobody should be able to tell whether an email has an account. So the codes that could give that away stay vague:
 
 - `INVALID_CREDENTIALS` is the same for an unknown email, a deleted account and a wrong password.
 - `EMAIL_NOT_VERIFIED` and `ACCOUNT_UNAVAILABLE` only appear after the password has been verified, so they tell someone who doesn't know the password nothing.
@@ -85,4 +91,12 @@ Return your own errors in the same envelope so clients can treat them like SelfA
 { "error": { "code": "VALIDATION_FAILED", "message": "item is required.", "requestId": "..." } }
 ```
 
-In Express, throw `new HttpError(status, code, message)` from `src/http/errors.ts` and the app's error handler formats it. Don't leak stack traces, SQL or file paths.
+Each backend has a helper that writes it:
+
+| Backend | Helper |
+| --- | --- |
+| Express, Fastify, Next.js | `throw new HttpError(400, "VALIDATION_FAILED", "item is required.")` from `src/http/errors.ts` |
+| Gin | `httpx.WriteError(c, http.StatusBadRequest, auth.ValidationFailed, "item is required.", nil)` |
+| Flask | `raise errors.AuthError(errors.VALIDATION_FAILED, "item is required.")` from `app/auth/errors.py`; the status follows from the code |
+
+The request id is added for you. An exception you don't catch becomes `500 INTERNAL_ERROR`, with the details in the server log and none in the response. Don't put stack traces, SQL or file paths in your own messages either.

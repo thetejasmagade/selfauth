@@ -11,12 +11,13 @@ This is the code in `client/src/auth/` of projects generated with `--frontend vu
 ## `createAuthClient(options)`
 
 ```ts
-import { createAuthClient } from "./auth";
+import { createAuthClient } from "./auth/index.ts";
 const client = createAuthClient({
   baseUrl: "",                 // API origin; "" for same-origin (recommended, via proxy)
   basePath: "/auth",           // must match http.basePath
-  csrf: { mode: "header" },    // or "token" (sends the csrfToken from login/me)
-  onUnauthenticated: () => {}, // called when the server says the session ended
+  csrf: { mode: "header" },    // or "token" (sends the csrfToken from login/me); headerName to rename it
+  onUnauthenticated: () => store.markSignedOut(), // called when the server says the session ended
+  // fetch: myFetch,           // optional: a fetch of your own, for tests
 });
 ```
 
@@ -41,7 +42,7 @@ Two helpers are worth knowing. `safeRedirect(target, fallback)` only accepts sam
 
 | Export | Use |
 | --- | --- |
-| `createAuthStore(client)` | Reactive session state: `state`, `isAuthenticated`, `ready`, `refresh()`, `login()`, `logout()`, `logoutAll()`, `can(permission)`, `hasRole(role)` |
+| `createAuthStore(client)` | Reactive session state: `state`, `isAuthenticated`, `ready`, `client`, `refresh()`, `login()`, `logout()`, `logoutAll()`, `markSignedOut()`, `can(permission)`, `hasRole(role)` |
 | `createAuthPlugin(store)` / `useAuth()` | Provide and inject the store |
 | `installAuthGuard(router, store, { login, forbidden, home })` | Route meta: `requiresAuth`, `permission`, `guestOnly` |
 | `<Can permission="x.y" role="…">` | Renders its slot only when allowed (with a `fallback` slot) |
@@ -52,7 +53,7 @@ Two helpers are worth knowing. `safeRedirect(target, fallback)` only accepts sam
 | --- | --- |
 | `createAuthStore(client)` + `<AuthProvider store>` | Session state via `useSyncExternalStore` |
 | `useAuth()` | `{ status, user, session, isAuthenticated, can, hasRole, store, client }`. Sign in and out with `store.login()`, `store.logout()` and `store.logoutAll()` |
-| `<RequireAuth permission? loginPath? forbiddenPath?>` | Redirects signed-out users to login, with a validated return path |
+| `<RequireAuth permission? loginPath? forbiddenPath? loading?>` | Redirects signed-out users to `loginPath` (default `/login`) with a validated return path, and users without the permission to `forbiddenPath` (default `/forbidden`). `loading` is drawn while the session is checked |
 | `<GuestOnly home?>` | For login and register pages |
 | `<Can permission? role? fallback?>` | Permission-aware rendering |
 
