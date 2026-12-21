@@ -20,7 +20,7 @@
     "db:create-admin": "node --env-file-if-exists=.env src/scripts/create-admin.ts"
   },
   "dependencies": {
-    "fastify": "^5.12.8",
+    "fastify": "^5.12.10",
     "cookie": "^2.0.2",
     "@node-rs/argon2": "^2.2.2",
     "@prisma/client": "7.10.1",
