@@ -1,6 +1,6 @@
 ---
 title: Server API (Python and Flask)
-description: The Python API of the generated Flask code - Auth, route guards, protected groups, resource policies, owner_filter, the request context, the mailer, the store and the configuration.
+description: The Python API of the generated Flask code. Auth, route guards, protected groups, resource policies, owner_filter, the request context, errors, the store and the configuration.
 keywords: [flask, python, flask_auth, require_auth, require_permission, authorize_resource, protected, ownership_policy, httpx.body]
 ---
 
@@ -24,6 +24,7 @@ app = create_app(config, auth, mount=lambda a, au: routes.register(a, au, stores
 | Name | What it does |
 | --- | --- |
 | `auth.context()` | The signed-in context, or `None`. Has `user_id`, `roles`, `subject` (with `permissions` and `has(permission)`), `user`, `session` and `transport` (`"cookie"`, or `"bearer"` for an access token) |
+| `auth.via_bearer()` | True when the current request authenticated with an `Authorization: Bearer` access token |
 | `@auth.require_auth` | Guard: `401 UNAUTHENTICATED` without a valid session. Put it below the route decorator |
 | `@auth.require_permission("x.y")` | Guard: `401` without a session, `403 FORBIDDEN` without the permission. Raises when the route is defined if the permission is not declared in the configuration |
 | `@auth.authorize_resource(permission, resource_type, resource_id="id")` | Guard that runs the policy registered for the resource type. `resource_type` is a name or a function of the route's arguments; `resource_id` is the name of the URL parameter (or a function). A denied resource answers `404 NOT_FOUND`; a type with no policy answers `403` |

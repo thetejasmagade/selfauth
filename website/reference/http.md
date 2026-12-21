@@ -1,12 +1,12 @@
 ---
 title: HTTP API
-description: Reference for every route the generated SelfAuth backend serves under /auth - bodies, responses, errors, cookies, CSRF, rate limits and email links - with curl examples.
+description: Every route the generated SelfAuth backend serves under /auth, with bodies, responses, errors, cookies, CSRF, rate limits, access tokens and email links, checked against a running server.
 keywords: [http api, rest, /auth/login, /auth/register, csrf, cookies, endpoints, status codes]
 ---
 
 # HTTP API
 
-These are the routes the generated Express, Fastify, Gin and Flask backends serve under `http.basePath` (`/auth` by default), and they behave the same on all four. The normative behavior is in the [authentication specification](https://github.com/thetejasmagade/selfauth/blob/main/packages/spec/specs/AUTHENTICATION_SPEC.md). This page is the practical version. A test in the SelfAuth repository checks that the routes listed below match what the server really registers.
+These are the routes the generated Express, Fastify, Next.js, Gin and Flask backends serve under `http.basePath` (`/auth` by default). They behave the same on all five, and the conformance suite checks that. The normative behavior is in the [authentication specification](https://github.com/thetejasmagade/selfauth/blob/main/packages/spec/specs/AUTHENTICATION_SPEC.md). This page is the practical version. A test in the SelfAuth repository checks that the routes listed below match what the server registers.
 
 ## Conventions
 
@@ -14,8 +14,8 @@ These are the routes the generated Express, Fastify, Gin and Flask backends serv
 - The session is an opaque token in an `HttpOnly` cookie, `__Host-session` by default and `dev_session` in development. Browsers send it automatically. Use `credentials: "include"` when the API is on another origin.
 - Every `POST`, `PUT`, `PATCH` and `DELETE` must come from a trusted origin and carry the CSRF header. In `header` mode (the default) that's `X-SelfAuth-CSRF: 1`. In `token` mode it's `X-SelfAuth-CSRF: <csrfToken>`, using the `csrfToken` returned by `login`, `me` and `password/change`.
 
-- A request that fails either check gets `403 CSRF_FAILED`. This covers the whole app, not just `/auth`.
-- Errors always look like `{ "error": { "code": "…", "message": "…", "requestId": "…" } }`. Branch on `code` and never on `message`. Every response also carries an `X-Request-Id` header. See [Error codes](./errors).
+- A request that fails either check gets `403 CSRF_FAILED`. This covers your own routes as well as `/auth`.
+- Errors look like `{ "error": { "code": "…", "message": "…", "requestId": "…" } }`. Validation errors add `details`, a list of `{ field, issue }`, such as `{ "field": "password", "issue": "min_length_8" }`. Branch on `code`, never on `message`. Every response also carries an `X-Request-Id` header. See [Error codes](./errors).
 - Rate limits apply per account and per IP address to `login`, `register`, `password/change`, `password/reset-request` and `email/verification`. Go over and you get `429 RATE_LIMITED` with a `Retry-After` header.
 - `register`, `password/reset-request` and `email/verification` answer the same way whether or not the email exists, and `login` returns the same `INVALID_CREDENTIALS` for an unknown email and a wrong password.
 - Authentication responses are sent with `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
@@ -28,11 +28,11 @@ The `user` object is `{ id, email, emailVerified, state, roles, permissions }` a
 | --- | --- | --- | --- |
 | `POST /auth/register` | `{ email, password }` | `202 {status:"accepted"}`. With `registration.revealExistingEmail`: `409 EMAIL_TAKEN` for a known email. With `signInAfterRegistration`: `201 {user}` and a session cookie | `VALIDATION_FAILED`, `PASSWORD_POLICY_VIOLATION`, `RATE_LIMITED` |
 | `POST /auth/login` | `{ email, password }` | `200 {user, csrfToken?}` and a session cookie (a new session ID each time) | `INVALID_CREDENTIALS`, `EMAIL_NOT_VERIFIED`, `ACCOUNT_UNAVAILABLE`, `RATE_LIMITED` |
-| `POST /auth/logout` | — | `204`, cookie cleared | `CSRF_FAILED` |
-| `POST /auth/logout-all` | — | `204`; every session of the user is revoked | `UNAUTHENTICATED` |
-| `GET /auth/me` | — | `200 {user, session, csrfToken?}` | `UNAUTHENTICATED` |
-| `GET /auth/sessions` | — | `200 {sessions}` (the user's active sessions, with `current`) | `UNAUTHENTICATED` |
-| `DELETE /auth/sessions/:id` | — | `204` | `NOT_FOUND` (not yours or unknown) |
+| `POST /auth/logout` | none | `204`, cookie cleared | `CSRF_FAILED` |
+| `POST /auth/logout-all` | none | `204`, cookie cleared; every session of the user is revoked | `UNAUTHENTICATED` |
+| `GET /auth/me` | none | `200 {user, session, csrfToken?}` | `UNAUTHENTICATED` |
+| `GET /auth/sessions` | none | `200 {sessions}` (the user's active sessions, with `current`) | `UNAUTHENTICATED` |
+| `DELETE /auth/sessions/:id` | none | `204` | `NOT_FOUND` (not yours or unknown) |
 | `POST /auth/account/delete` | `{ currentPassword }` | `204`; account deleted, cookie cleared | `INVALID_CREDENTIALS`, `CONFLICT` (last admin) |
 
 ## Email verification and passwords
@@ -53,7 +53,7 @@ These routes need a permission plus a recent password entry, within `authorizati
 | --- | --- | --- | --- |
 | `POST /auth/admin/users/:id/state` | `{ state: "active" \| "suspended" \| "disabled" \| "deleted" }` | `204`; anything but `active` revokes the user's sessions | `FORBIDDEN` (needs `auth.users.manage`), `REAUTHENTICATION_REQUIRED`, `CONFLICT` (transition not allowed, or the last admin), `NOT_FOUND` |
 | `POST /auth/admin/users/:id/roles` | `{ role }` | `204` | `FORBIDDEN` (needs `auth.roles.assign`, and no granting permissions you don't hold), `REAUTHENTICATION_REQUIRED`, `NOT_FOUND` |
-| `DELETE /auth/admin/users/:id/roles/:role` | — | `204` | Same as assigning, plus `CONFLICT` (removing the last admin) |
+| `DELETE /auth/admin/users/:id/roles/:role` | none | `204` | Same as assigning, plus `CONFLICT` (removing the last admin) |
 
 Some rules are enforced for you: you can't grant a permission you don't hold, and the last administrator can't be removed, suspended or deleted. The first administrator is created on the server. See [Permissions and roles](/express/permissions).
 
@@ -66,7 +66,7 @@ With [the token profile](./access-tokens) turned on (`authentication.tokens.enab
 | `POST /auth/token` | `{ email, password }` | `200 {tokenType:"Bearer", accessToken, expiresIn, refreshToken, user}`; no cookie | As for `login`, plus `CSRF_FAILED` for a browser origin that isn't allowed |
 | `POST /auth/token/refresh` | `{ refreshToken }` | `200 {tokenType, accessToken, expiresIn, refreshToken}`; the old refresh token is used up | `UNAUTHENTICATED` (unknown, used, expired or revoked: always the same), `RATE_LIMITED` |
 | `POST /auth/token/revoke` | `{ refreshToken }` | `204`, whatever the token; its session is revoked | none |
-| `GET /auth/.well-known/jwks.json` | — | `200 {keys}`, the public signing keys | none |
+| `GET /auth/.well-known/jwks.json` | none | `200 {keys}`, the public signing keys | none |
 
 Send the access token as `Authorization: Bearer <accessToken>` to any route above that needs a signed-in user, and to your own protected routes. A request with that header is judged by it alone and needs no CSRF header. An invalid token gets `401 UNAUTHENTICATED` with `WWW-Authenticate: Bearer error="invalid_token"`. With a bearer token, `logout` revokes that token's session, and `password/change` keeps it and returns a new token pair. Session lists show each session's `kind`: `cookie` or `token`.
 
@@ -83,11 +83,22 @@ The token sits in the URL fragment, so it never reaches server logs or `Referer`
 
 ```bash
 curl -s -c jar -b jar -H 'Content-Type: application/json' -H 'X-SelfAuth-CSRF: 1' \
-  http://localhost:3000/auth/login -d '{"email":"a@example.com","password":"correct horse battery staple"}'
-curl -s -b jar http://localhost:3000/auth/me
+  http://localhost:3000/auth/login -d '{"email":"maya@example.com","password":"correct horse battery staple"}'
+curl -s -b jar http://localhost:3000/auth/sessions
 ```
 
-For a walkthrough with real responses, see [Try the authentication flow](/express/run-and-sign-in).
+```json
+{"user":{"id":"d7f62618-0f5f-432a-96a3-b7d79b8688f8","email":"maya@example.com","emailVerified":true,"state":"active","roles":["user"],"permissions":[]}}
+{"sessions":[{"id":"d1c1b941-8c84-473c-8182-b444003fb9a3","kind":"cookie","current":true,"createdAt":"2026-12-21T15:12:27.500Z","lastSeenAt":"2026-12-21T15:12:27.500Z","userAgent":"curl/8.5.0"}]}
+```
+
+A refused request, here a password that's too short at `register`:
+
+```json
+{"error":{"code":"PASSWORD_POLICY_VIOLATION","message":"Password does not meet the policy.","requestId":"d6805609-06e3-4b65-921a-82097dfdc6f1","details":[{"field":"password","issue":"min_length_8"}]}}
+```
+
+Each guide's "Run it and sign in" chapter walks through the whole flow with real responses, for example [Express](/express/run-and-sign-in).
 
 ## From JavaScript
 

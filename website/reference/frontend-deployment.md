@@ -6,7 +6,7 @@ keywords: [cors, cookies, samesite, csrf, same origin, subdomain, cross-site, pr
 
 # Frontend deployment: cookies, CORS and CSRF
 
-SelfAuth sessions are HttpOnly cookies, so where you serve the frontend relative to the API decides your cookie, CORS and CSRF settings. Use the first setup below that fits.
+Use this page when you deploy a frontend and an API, and need the cookie, CORS and CSRF settings that make sign-in work between them. SelfAuth sessions are `HttpOnly` cookies, so where you serve the frontend relative to the API decides those settings. Use the first setup below that fits.
 
 ```mermaid
 flowchart TD
@@ -77,9 +77,9 @@ In token mode the header carries a token tied to the session (returned by `login
 - Send post-login redirects through `safeRedirect`.
 - Use HTTPS everywhere in production. The server refuses to start in production unless `SELFAUTH_APP_BASE_URL` is `https://`, and the cookie is `Secure`. Once every subdomain serves HTTPS, add HSTS at your proxy, for example `Strict-Transport-Security: max-age=31536000; includeSubDomains`.
 
-## Using Gin with a Vue or React app
+## Gin or Flask with an existing Vue or React app
 
-`selfauth init --backend gin --frontend vue|react` generates the frontend for you, as `client/` next to the Go server in `server/`, with the same-origin proxy already set up. To use an existing Vue or React app with Gin instead, add the auth module with `selfauth add-frontend`, point the dev proxy (`SELFAUTH_API_TARGET`) at the Go server, and use one of the setups above.
+`selfauth init --backend gin` or `--backend flask` with `--frontend vue` or `react` generates the frontend for you, as `client/` next to the server in `server/`, with the same-origin proxy already set up. To use an existing Vue or React app with Gin or Flask instead, add the auth module with [`selfauth add-frontend`](./cli/add#selfauth-add-frontend), point its dev proxy at the server (the generated `vite.config.ts` reads `SELFAUTH_API_TARGET`, default `http://localhost:3000`), and use one of the setups above.
 
 ## Troubleshooting
 

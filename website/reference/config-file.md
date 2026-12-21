@@ -1,6 +1,6 @@
 ---
 title: The configuration file
-description: Every option of selfauth.config.ts and selfauth.config.json with its type, default value and allowed range. Covers sessions, password hashing, rate limits, authorization and HTTP settings.
+description: Every option of selfauth.config.ts and selfauth.config.json with its default and allowed range, for Express, Fastify, Next.js, Gin and Flask. Sessions, passwords, rate limits, access tokens, authorization and HTTP.
 keywords: [selfauth.config.ts, configuration, options, defaults, session timeout, password policy, argon2, rate limit, csrf, trustProxy]
 ---
 
@@ -10,8 +10,8 @@ Everything about how the authentication code behaves is configuration, so you ra
 
 | Backend | File | Format |
 | --- | --- | --- |
-| Express, Fastify | `src/config/selfauth.config.ts` (full stack: `server/src/...`) | A TypeScript object named `config` |
-| Gin | `selfauth.config.json` in the project root | JSON. The server finds it in the current directory, or at the path in `SELFAUTH_CONFIG` |
+| Express, Fastify, Next.js | `src/config/selfauth.config.ts` (`server/src/config/…` when the project has `server/` and `client/`) | A TypeScript object named `config`, with quoted keys |
+| Gin, Flask | `selfauth.config.json` in the project root (`server/` with a frontend) | JSON. The server reads it from the folder it starts in, or from the path in `SELFAUTH_CONFIG` |
 
 ## How it's checked
 
@@ -20,6 +20,8 @@ The configuration is validated when the server starts, and the rules are strict:
 - Unknown keys are rejected, so a typo in a security setting can't be silently ignored.
 - Values outside the allowed range are rejected, not quietly adjusted. A weak setting fails fast instead of shipping.
 - Cross-field rules apply too. A `__Host-` cookie name, for example, needs `secure: true`.
+
+- Change values, but keep every key the generated file has. The Gin and Flask servers refuse a file with a block left out (`authentication.rateLimit.passwordChange is required`), and the TypeScript type requires every key too. `selfauth validate` fills in missing keys with their defaults, so it doesn't catch this.
 
 You can check the file at any time without starting the server:
 
@@ -31,7 +33,7 @@ npx selfauth validate
   ✓ selfauth configuration is valid
 ```
 
-A bad value fails with a message that names the key (real output):
+A bad value fails with a message that names the key:
 
 ```text
   ✗ config authentication.password.minLength: Too small: expected number to be >=8
@@ -40,7 +42,7 @@ A bad value fails with a message that names the key (real output):
 
 Restart the server after every change. The file is only read at startup.
 
-## Full example (the generated defaults)
+## The generated defaults
 
 ```ts
 export const config: SelfAuthConfig = {
@@ -83,7 +85,7 @@ export const config: SelfAuthConfig = {
 };
 ```
 
-(The keys are quoted in the real file, which is JSON-like.)
+The generated file quotes every key, so the same content works as JSON. `adapter` depends on what you chose with `init`, and the Next.js backend sets `http.trustProxy` to `1`.
 
 ## `adapter`
 
@@ -91,16 +93,16 @@ This describes the project and `init` sets it. Don't change it by hand, because 
 
 | Key | Values | Notes |
 | --- | --- | --- |
-| `adapter.backend` | `express`, `fastify`, `gin` | Required |
-| `adapter.frontend` | `vue`, `react`, `none` | Default `none` |
+| `adapter.backend` | `express`, `fastify`, `next`, `gin`, `flask` | Required |
+| `adapter.frontend` | `vue`, `react`, `next`, `none` | Default `none` |
 | `adapter.database` | `postgresql`, `mysql`, `sqlite`, `mongodb`, `memory` | Required. `memory` is for development only |
-| `adapter.orm` | `prisma`, `mongoose`, `none` | Required. PostgreSQL, MySQL and SQLite pair with `prisma`, MongoDB with `mongoose`, memory with `none`. The `gin` backend uses `none` |
+| `adapter.orm` | `prisma`, `mongoose`, `none` | Required. For Express, Fastify and Next.js, PostgreSQL, MySQL and SQLite pair with `prisma`, MongoDB with `mongoose` and memory with `none`. Gin and Flask always use `none` |
 
 ## Authentication
 
 ### `authentication.methods`
 
-It's `["password"]`, since email and password is the only method implemented.
+`["password"]`. Email and password is the only sign-in method so far.
 
 ### Email verification
 
@@ -128,12 +130,18 @@ It's `["password"]`, since email and password is the only method implemented.
 | --- | --- | --- | --- |
 | `password.minLength` | `8` | 8 – `maxLength` | Shortest accepted password (Unicode characters) |
 | `password.maxLength` | `128` | 64 – 1024 | Longest accepted password |
-| `password.rejectCommon` | `true` | | Refuse passwords from a list of very common ones |
+| `password.rejectCommon` | `true` | | Refuse passwords from a list of the most common ones |
 | `password.hashing.memoryKiB` | `19456` (19 MiB) | at least 19456 when `iterations` ≥ 2; at least 47104 when `iterations` = 1 | Argon2id memory cost |
 | `password.hashing.iterations` | `2` | 1 – 10 | Argon2id time cost |
 | `password.hashing.parallelism` | `1` | 1 – 16 | Argon2id lanes |
 
-Hashing cost can't go below the OWASP minimums. Raising it makes every login slower and uses more memory per attempt, so test under load.
+The hashing cost can't go below the OWASP minimums: `validate` reports `Argon2id parameters are below the minimum`. Raising it makes each sign-in slower and uses more memory per attempt, so test under load.
+
+For a longer minimum, change one value in the `password` block:
+
+```json
+"minLength": 12,
+```
 
 The server is what enforces the length, but the frontend forms carry a browser hint. After raising `minLength`, update the `minlength` attribute on the register, reset password and account pages. See [Add a frontend page](/express/frontend-page).
 
@@ -149,7 +157,14 @@ The server is what enforces the length, but the frontend forms carry a browser h
 | `sessions.cookie.sameSite` | `"lax"` | `lax`, `strict`, `none` | `none` requires `csrf.mode: "token"` and `secure: true` |
 | `sessions.cookie.secure` | `true` | | `false` only for localhost. Refused in production |
 
-In development the cookie is called `dev_session` and isn't `Secure`. `localDevelopmentConfig` applies that outside production, because browsers refuse `Secure` cookies on plain `http`.
+To sign people out after one day without use, and seven days after they signed in:
+
+```json
+"idleTimeoutMinutes": 1440,
+"absoluteTimeoutMinutes": 10080,
+```
+
+Outside production, every backend renames the cookie to `dev_session` and drops `Secure`, because browsers refuse `Secure` cookies on plain `http`. In the TypeScript backends that's `localDevelopmentConfig` in `src/config/dev-config.ts`; in Gin and Flask, `LocalDevelopment()` and `local_development()`.
 
 ### Rate limits
 
@@ -173,7 +188,7 @@ rateLimit: {
     perAccount: { limit: 3, windowSeconds: 900 },
     perAddress: { limit: 50, windowSeconds: 900 },
   },
-  // keep the other operations: you must list them all
+  // …and the other four operations, unchanged
 }
 ```
 
@@ -208,10 +223,10 @@ Refreshing has its own per-address limit, `rateLimit.tokenRefresh`, of 60 reques
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `authorization.strategy` | `"rbac"` | Role-based access control |
-| `authorization.permissions` | `[]` | Your permissions: `area.action`, lowercase, no `auth.` prefix, unique |
+| `authorization.permissions` | `[]` | Your permissions: two or more lowercase parts joined by dots, such as `notes.view`, unique, and not starting with `auth.` |
 | `authorization.roles` | `{ user: [], admin: [] }` | Role name → list of permissions. Permissions must be declared above (or be `auth.*` system permissions) |
 | `authorization.defaultRoles` | `["user"]` | Roles new accounts receive. Must exist and must not include `admin` |
-| `authorization.reauthenticationWindowMinutes` | `15` (1 – 1440) | How recently an admin must have entered their password to use admin routes |
+| `authorization.reauthenticationWindowMinutes` | `15` (1 – 1440) | How recently an admin must have entered their password to use the admin routes. Older, and they get `REAUTHENTICATION_REQUIRED` |
 
 See [Permissions and roles](/express/permissions), and re-run the seed after changing roles.
 
@@ -221,52 +236,21 @@ See [Permissions and roles](/express/permissions), and re-run the seed after cha
 | --- | --- | --- | --- |
 | `http.basePath` | `"/auth"` | starts with `/` | Where the authentication routes are served. The frontend client must use the same value |
 | `http.bodyLimitBytes` | `16384` (16 KiB) | 1024 – 1048576 | Larger bodies get `413 PAYLOAD_TOO_LARGE` |
-| `http.trustedOrigins` | `[]` | list of origins | Origins allowed by the CSRF origin check and by CORS (with cookies). The origin of `SELFAUTH_APP_BASE_URL` is always trusted |
-| `http.trustProxy` | `false` | `false`, a number of hops, or a list of proxy addresses | Whether to believe `X-Forwarded-For` |
+| `http.trustedOrigins` | `[]` | origins such as `https://app.example.com`, with no path or trailing slash | Origins allowed by the CSRF origin check and by CORS (with cookies). The origin of `SELFAUTH_APP_BASE_URL` is always trusted |
+| `http.trustProxy` | `false` (`1` for Next.js) | `false`, a number of proxies from 1 to 32, or a list of proxy addresses | Whether to believe `X-Forwarded-For`, and how far |
 | `http.csrf.mode` | `"header"` | `header`, `token` | `header`: a fixed header. `token`: a signed token bound to the session, required for cross-site setups |
 | `http.csrf.headerName` | `"X-SelfAuth-CSRF"` | | Name of the CSRF header |
 
+Behind one reverse proxy or a hosting platform's load balancer:
+
+```json
+"trustProxy": 1,
+```
+
+With the frontend on a sibling subdomain, such as `app.example.com` calling `api.example.com`:
+
+```json
+"trustedOrigins": ["https://app.example.com"],
+```
+
 [Frontend deployment](./frontend-deployment) explains which setup needs which settings.
-
-## Common recipes
-
-::: details Shorter sessions (sign out after one day idle, seven days total)
-
-```ts
-sessions: {
-  strategy: "database",
-  idleTimeoutMinutes: 1440,
-  absoluteTimeoutMinutes: 10080,
-  touchIntervalSeconds: 60,
-  cookie: { name: "__Host-session", sameSite: "lax", secure: true },
-},
-```
-
-:::
-
-::: details Longer minimum password
-
-```ts
-password: { minLength: 12, maxLength: 128, rejectCommon: true,
-            hashing: { memoryKiB: 19456, iterations: 2, parallelism: 1 } },
-```
-
-Then update the frontend forms to match.
-
-:::
-
-::: details Behind one reverse proxy
-
-```ts
-http: { /* ... */ trustProxy: 1 },
-```
-
-:::
-
-::: details Frontend on a sibling subdomain
-
-```ts
-http: { /* ... */ trustedOrigins: ["https://app.example.com"] },
-```
-
-:::

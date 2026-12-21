@@ -1,6 +1,6 @@
 ---
 title: Environment variables
-description: Every environment variable a generated SelfAuth project reads, which are required, their defaults and how to set them in development and production for Node and Go projects.
+description: Every environment variable a generated SelfAuth project reads, which are required, their defaults, the startup errors, and how to set them in development and production for Node, Go and Python projects.
 keywords: [environment variables, .env, SELFAUTH_APP_BASE_URL, DATABASE_URL, NODE_ENV, APP_ENV, SELFAUTH_CSRF_SECRET, SELFAUTH_TOKEN_SIGNING_KEY, PORT]
 ---
 
@@ -23,19 +23,28 @@ Environment variables hold the things that differ between your laptop and produc
 | `SELFAUTH_TOKEN_SIGNING_KEY` | with `tokens.enabled` | – | all | Private JSON Web Key that signs access tokens. See [Access tokens](./access-tokens) |
 | `SELFAUTH_TOKEN_SIGNING_KEY_PREVIOUS` | no | – | all | The old signing key, still accepted while rotating |
 | `SELFAUTH_CONFIG` | no | `selfauth.config.json` | Gin, Flask | Path to the configuration file |
+| `SELFAUTH_ENV_FILE` | no | `.env` | Flask | The file the Flask commands load in development |
 | `SELFAUTH_PROXY_HOPS` | no | `1` | Next.js frontend | How many proxies sit in front of the Next.js server. The visitor's address is the `X-Forwarded-For` entry that many from the right, and is sent to the backend alone. `0` drops the header |
 | `SELFAUTH_API_TARGET` | no | `http://localhost:3000` | Vite dev server, Next.js frontend | Where the dev server (or, for a Next.js frontend, the running app: it is read on every request) forwards `/auth` and `/api` |
 
-If a value is invalid the server stops at startup and lists every problem:
+If a value is invalid, the server stops at startup and lists every problem. Express, Fastify and Next.js:
 
 ```text
 Invalid environment:
-  - SELFAUTH_APP_BASE_URL is required (used to build email links)
+  - PORT must be an integer between 1 and 65535
+  - SELFAUTH_APP_BASE_URL must be an http(s) URL
+```
+
+Gin and Flask start the message with a lowercase `invalid environment:`. In production, an `http://` address is refused:
+
+```text
+Invalid environment:
+  - SELFAUTH_APP_BASE_URL must use https in production (SEC-HTTP-002)
 ```
 
 ### `SELFAUTH_APP_BASE_URL`
 
-It must be an absolute `http` or `https` address with no spaces or control characters, and in production it has to be `https`. With a generated frontend the development value is `http://localhost:5173`. Verification and reset links are built from it (`<url>/verify-email#token=…`), and its origin is trusted for CSRF and CORS.
+It must be an absolute `http` or `https` address with no spaces or control characters, and in production it has to be `https`. In development, `.env.example` sets it to the frontend's dev server: `http://localhost:5173` for Vue and API-only projects, `http://localhost:5174` for React. Verification and reset links are built from it (`<url>/verify-email#token=…`), and its origin is trusted for CSRF and CORS.
 
 ### `DATABASE_URL`
 
@@ -112,7 +121,7 @@ If you use `csrf.mode: "token"`, set `SELFAUTH_CSRF_SECRET` as well. See [Going 
 
 ## Add your own variable
 
-Read it in the same place as the others, so a missing value stops the server at startup:
+Read it in `loadEnv` (`LoadEnv` in Go, `load_env` in Python) next to the others, so a missing value stops the server at startup:
 
 ::: code-group
 
@@ -125,6 +134,11 @@ if (nodeEnv === "production" && !smtpHost) problems.push("SMTP_HOST is required 
 if env.Production() && get("SMTP_HOST", "") == "" {
 	bad("SMTP_HOST is required in production")
 }
+```
+
+```python [Python: app/config.py]
+if env.production and not get("SMTP_HOST", ""):
+    problems.append("SMTP_HOST is required in production")
 ```
 
 :::

@@ -6,9 +6,9 @@ keywords: [verify JWT, JWKS, jose, go-jose, PyJWT, access token, at+jwt, microse
 
 # Verify tokens in another service
 
-Your API checks the session behind every access token it receives. Your other services (a worker, a second API, a gateway) can check a token on their own instead, with only the public keys your API publishes at `GET /auth/.well-known/jwks.json`. They never need the private key, and they don't call your API on each request.
+Use this page when a service other than your SelfAuth API needs to know who sent a request with an access token. Your API checks the session behind every access token it receives. Your other services (a worker, a second API, a gateway) can check a token on their own instead, with only the public keys your API publishes at `GET /auth/.well-known/jwks.json`. They never need the private key, and they don't call your API on each request.
 
-The examples below were run against a generated project with `jose` 6.3, `go-jose` 4.1 and `PyJWT` 2.15: each accepted a fresh token and refused one with a changed signature. Replace `https://api.example.com` with your API's address, and `ES256` and `example-mobile` with your `tokens.algorithm` and `tokens.audience`.
+The examples below were run against a generated project with `jose` 6.3.1, `go-jose` 4.1.9 and `PyJWT` 2.15.1. Each accepted a fresh token and refused one with a changed signature. Replace `https://api.example.com` with your API's address, and `ES256` and `example-mobile` with your `tokens.algorithm` and `tokens.audience`.
 
 ## The checks
 
@@ -124,7 +124,7 @@ def verify_access_token(token: str) -> dict:
 
 ## What another service can't know
 
-Your own API checks the session behind every token on every request, so a signed-out, reset or suspended user is locked out at once. **Another service that only checks the signature can't see that.** It keeps accepting an access token from a revoked session until the token expires, at most `accessTokenTtlSeconds` (5 minutes by default). Role and permission claims, if you turn them on, can be just as old: they are a snapshot from when the token was issued.
+Your own API checks the session behind every token on every request, so a signed-out, reset or suspended user is locked out at once. **Another service that only checks the signature can't see that.** It keeps accepting an access token from a revoked session until the token expires, at most `accessTokenTtlSeconds` (5 minutes by default). Role and permission claims, if you turn them on, can be as old: they are a snapshot from when the token was issued.
 
 When that delay matters (deleting data, moving money, changing permissions), have the service ask your API instead: call `GET /auth/me` with the same `Authorization` header. It answers `401` as soon as the session is gone and returns the user's current roles and permissions.
 
@@ -138,9 +138,11 @@ node verify.mjs "$ACCESS"
 
 ```text
 204
-{"error":{"code":"UNAUTHENTICATED","message":"Authentication required.","requestId":"0c712314-a184-4d9e-95c9-07408dbcbe8a"}}
-ef98f3d0-fcf9-45c4-8134-929d30cf5eb3
+{"error":{"code":"UNAUTHENTICATED","message":"Authentication required.","requestId":"f8a88982-375b-4f7b-9161-c848b7210577"}}
+cc22daec-6c2d-47b5-926d-f025e54fceea
 ```
+
+The Go and Python verifiers above print the same user ID.
 
 The last line is the user ID from the token's `sub` claim: the signature is still good, and only your API knows the session has ended. Keep `accessTokenTtlSeconds` short (the default is 5 minutes, the maximum 15) if your services rely on signature checks.
 

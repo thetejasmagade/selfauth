@@ -6,7 +6,7 @@ keywords: [createAuth, requireAuth, requirePermission, authorizeResource, protec
 
 # Server API (TypeScript)
 
-This is the TypeScript API of the code SelfAuth puts in your project, in `src/auth/` after `init` and `src/selfauth/auth/` after `add`. It's your code, so you call it directly. There's no SelfAuth runtime package. A test in the SelfAuth repository checks that every export and every `Auth` member, in both adapters, is documented here. The examples use Express, and [Fastify](#fastify) is the same API with the differences listed below.
+This is the TypeScript API of the code SelfAuth puts in your project, in `src/auth/` after `init` and `src/selfauth/auth/` after `add`. It's your code, so you call it directly. There's no SelfAuth runtime package. The examples use Express, and [Fastify](#fastify) is the same API with the differences listed below. Next.js has [its own page](./server-nextjs).
 
 ## Setup
 
@@ -25,6 +25,8 @@ const auth = createAuth({
   rateLimitStore,       // optional: PrismaRateLimitStore to share limits across instances
   csrfSecret,           // optional: Buffer ≥ 32 bytes, required for csrf mode "token"
   csrfSecretPrevious,   // optional: accepted during secret rotation
+  tokenSigningKey,      // optional: SELFAUTH_TOKEN_SIGNING_KEY, required with the token profile
+  tokenSigningKeyPrevious, // optional: the previous key, during a rotation
   clock,                // optional: for tests (ManualClock)
 });
 app.use(auth.middleware);                    // CORS, session, CSRF: before your routes
@@ -33,7 +35,7 @@ app.use(config.http.basePath, auth.router);  // the /auth routes
 app.use(auth.errorHandler);                  // after your routes
 ```
 
-In production, `createAuth` throws unless the session cookie is `secure` and `appBaseUrl` uses https.
+In production, `createAuth` throws unless the session cookie is `secure` and `appBaseUrl` uses https. With [the token profile](./access-tokens) on, it also throws when the signing key is missing or unusable.
 
 ## `Auth`
 
@@ -50,6 +52,7 @@ In production, `createAuth` throws unless the session cookie is `secure` and `ap
 | `policies` | `PolicyRegistry`: `policies.register(type, policy)` registers a resource policy. |
 | `service` | `AuthService`, the framework-neutral core behind the routes (register, login, sessions, tokens, admin operations). Use it for custom flows, such as an admin UI calling `service.setAccountState`. |
 | `hasher` | The configured Argon2id `PasswordHasher` (for example, to hash a seeded admin password). |
+| `tokens` | The access-token signer and verifier when the token profile is on, otherwise `undefined`. |
 
 ## Fastify
 
@@ -120,4 +123,4 @@ routes.get(
 app.use("/api/orders", routes.router);
 ```
 
-[Resources and ownership](/express/notes-endpoints) has a complete, runnable version of this pattern, tested on Express, Fastify and Gin.
+The Express guide's [notes endpoints](/express/notes-endpoints) chapter has a complete, runnable version of this pattern.
