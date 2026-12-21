@@ -56,7 +56,7 @@ Not supported yet: see [Known limitations](#known-limitations).
 | Component | Tested range | Notes |
 | --- | --- | --- |
 | Node.js | `>=22.18` | type stripping for generated scripts |
-| Next.js | `^16.5.0` | Next.js 5 only |
+| Next.js | `^16.5.3` | Next.js 5 only |
 | TypeScript | `~6.0.3` | >= 5.7 in your project |
 | Prisma | `7.10.1` | PostgreSQL store |
 | PostgreSQL | `16` | tested in CI |
