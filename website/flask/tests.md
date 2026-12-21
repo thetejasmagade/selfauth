@@ -22,22 +22,22 @@ platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
 rootdir: /home/you/notes-app
 configfile: pytest.ini
 testpaths: tests
-collected 156 items
+collected 157 items
 
-tests/test_app.py ........                                               [  5%]
-tests/test_config.py ..................                                  [ 16%]
-tests/test_env_file.py ...                                               [ 18%]
+tests/test_app.py .........                                              [  5%]
+tests/test_config.py ..................                                  [ 17%]
+tests/test_env_file.py ...                                               [ 19%]
 tests/test_hardening.py ............                                     [ 26%]
-tests/test_migrations.py .......                                         [ 30%]
+tests/test_migrations.py .......                                         [ 31%]
 tests/test_password.py .                                                 [ 31%]
-tests/test_routes.py ..                                                  [ 32%]
-tests/test_service.py .....                                              [ 35%]
+tests/test_routes.py ..                                                  [ 33%]
+tests/test_service.py .....                                              [ 36%]
 tests/test_store.py ..sss..sss..sss..sss..sss..sss..sss..sss..sss..sss.. [ 69%]
 sss..sss..sss..sss                                                       [ 80%]
-tests/test_token_routes.py .....                                         [ 83%]
+tests/test_token_routes.py .....                                         [ 84%]
 tests/test_tokens.py .........................                           [100%]
 
-======================= 114 passed, 42 skipped in 1.24s ========================
+======================= 115 passed, 42 skipped in 1.24s ========================
 ```
 
 Each dot is a test that passed. The `s` marks are tests that were skipped: they run the store tests against PostgreSQL, MySQL and MongoDB, and only run when you point them at a test server with `TEST_DATABASE_URL`, `TEST_MYSQL_URL` or `TEST_MONGODB_URL`. `tests/support.py` explains each one.
