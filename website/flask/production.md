@@ -17,7 +17,7 @@ npx selfauth doctor
 ```text
   ⚠ no email provider yet: implement create_mailer in app/mailer.py before production
   • you changed 2 generated file(s): app/routes.py, selfauth.config.json
-  • templates 0.23.1, spec 0.1, database sqlite
+  • templates 0.23.3, spec 0.1, database sqlite
 
 0 error(s), 1 warning(s).
 ```

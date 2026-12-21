@@ -1,7 +1,7 @@
 {
   "toolkit": "selfauth",
-  "version": "0.23.2",
-  "templateVersion": "0.23.2",
+  "version": "0.23.3",
+  "templateVersion": "0.23.3",
   "specVersion": "0.1",
   "database": {
     "type": "memory",
@@ -135,7 +135,7 @@
     {
       "path": "package.json",
       "template": "rendered:web-package.json",
-      "sha256": "f657e29da0ba10c901d5a2dd98eeb58328c54277ca5b235b51872f76b1b8776c"
+      "sha256": "284c82b829a15fcf9cc512af9b017a35034444f250faadc798e0dc2a0bddc438"
     },
     {
       "path": "tsconfig.json",

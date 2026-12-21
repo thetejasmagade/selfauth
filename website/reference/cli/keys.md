@@ -6,7 +6,7 @@ keywords: [selfauth keys generate, signing key, JWK, SELFAUTH_TOKEN_SIGNING_KEY,
 
 # `selfauth keys generate`
 
-Prints a new signing key for the [token profile](/reference/access-tokens): a private JSON Web Key as a line for `.env`, with its public key in a comment above it. The key comes from your platform's secure random generator (Node's `crypto`). Nothing is written to disk and nothing is sent anywhere.
+Prints a new signing key for the [token profile](/reference/access-tokens): a private JSON Web Key as a line for `.env`, with its public key in a comment above it. The key comes from Node's `crypto` module, which uses the operating system's secure random generator. The command writes nothing to disk and sends nothing anywhere.
 
 ```text
 selfauth keys generate [--algorithm ES256|EdDSA|RS256]
@@ -18,11 +18,13 @@ selfauth keys generate [--algorithm ES256|EdDSA|RS256]
 
 ## Output
 
+The values are shortened here. Yours are complete.
+
 ```text
-# Token signing key for ES256 (authentication.tokens.algorithm), kid MHFsI87wMlfp0diI1KsMFIDieyJJKn8mKG7scJPJIBY.
+# Token signing key for ES256 (authentication.tokens.algorithm), kid 7lDmKqhhZaxyZ1o0tHRnvit1L_Q1SWgERVFbG1axIpw.
 # A secret: keep it in .env or your secret store, never in git. Public key (served at
-# /auth/.well-known/jwks.json): {"crv":"P-256","kty":"EC","x":"2Hjn…","y":"IOrK…","kid":"MHFs…","alg":"ES256","use":"sig"}
-SELFAUTH_TOKEN_SIGNING_KEY='{"kty":"EC","x":"2Hjn…","y":"IOrK…","crv":"P-256","d":"T8o4…"}'
+# /auth/.well-known/jwks.json): {"crv":"P-256","kty":"EC","x":"aqv-…","y":"3FP4…","kid":"7lDm…","alg":"ES256","use":"sig"}
+SELFAUTH_TOKEN_SIGNING_KEY='{"kty":"EC","x":"aqv-…","y":"3FP4…","crv":"P-256","d":"_QaI…"}'
 ```
 
 Every line is valid in a `.env` file, so you can append it directly:
@@ -31,7 +33,7 @@ Every line is valid in a `.env` file, so you can append it directly:
 npx selfauth keys generate >> .env
 ```
 
-In a full-stack project the API's file is `server/.env`. Gin reads the process environment, not `.env`, so export the last line in your shell or put it in your secret store instead. In production, put the value in your host's secret settings, never in the repository.
+In a full-stack project the API's file is `server/.env`. Express, Fastify, Next.js and Flask read `.env` in development. Gin reads only the process environment, so load `.env` into your shell first (the [Gin guide](/gin/create-project#load-them-into-your-terminal) shows how). In production, put the value in your host's secret settings, never in the repository.
 
 The `kid` is the key's [RFC 7638 thumbprint](https://www.rfc-editor.org/rfc/rfc7638), the same one the server puts in each token's header and in the JWKS.
 

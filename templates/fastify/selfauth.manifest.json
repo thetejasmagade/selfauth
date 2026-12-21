@@ -1,7 +1,7 @@
 {
   "toolkit": "selfauth",
-  "version": "0.23.2",
-  "templateVersion": "0.23.2",
+  "version": "0.23.3",
+  "templateVersion": "0.23.3",
   "specVersion": "0.1",
   "database": {
     "type": "postgresql",
@@ -222,7 +222,7 @@
     {
       "path": "package.json",
       "template": "rendered:package.json",
-      "sha256": "0a04fd71300fb9156c0b64ff932d3fda4f761e2b1244c9455c9056c79be3807a"
+      "sha256": "e041602ad06add99d633942da047c88fddea484c40ed4cc9e3e81b36d0d336bc"
     },
     {
       "path": "tsconfig.json",
