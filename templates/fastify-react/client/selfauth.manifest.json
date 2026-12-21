@@ -110,7 +110,7 @@
     {
       "path": "package.json",
       "template": "rendered:web-package.json",
-      "sha256": "7fd170b58c84432974981d17e976857bd32860f5a559c6ad265a8e9f7c2073d2"
+      "sha256": "d947344da8a127c5122d96ec62796ccae293dbaf0acfde4a7e2ce843df0c853e"
     },
     {
       "path": "tsconfig.json",
