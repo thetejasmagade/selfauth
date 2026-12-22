@@ -198,7 +198,7 @@
     {
       "path": "internal/config/config.go",
       "template": "gin:apps/playground-gin/internal/config/config.go",
-      "sha256": "a2deaba384c5a8340049e332259ec9a0fa1a2598c97de45023a72cb55f7c0f57"
+      "sha256": "4ab9b160273b07c67aa45d6f672317a9c52e03cd27c5c485bfe78cdf4ba518e3"
     },
     {
       "path": "internal/config/config_test.go",

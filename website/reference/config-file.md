@@ -21,7 +21,7 @@ Everything about how the authentication code behaves is configuration, so you ra
 - Values outside the allowed range are rejected, not quietly adjusted. A weak setting fails fast instead of shipping.
 - Cross-field rules apply too. A `__Host-` cookie name, for example, needs `secure: true`.
 
-- Keep every key the generated file has, and change only the values. The Flask server refuses a file with a key left out (`authentication.rateLimit.passwordChange is required`), the Gin server reads a missing value as zero or `false` (a missing `password.rejectCommon` turns the common-password check off), and the TypeScript type requires every key. `selfauth validate` reports each missing key: `config authentication.password.rejectCommon: missing; keep every key of the configuration (the default is true)`. The keys inside `authentication.tokens` are the exception: every backend fills in their defaults.
+- Keep every key the generated file has, and change only the values. The Gin and Flask servers refuse to start with a key left out (`authentication.rateLimit.passwordChange is required`), and the TypeScript type requires every key. `selfauth validate` reports each missing key: `config authentication.password.rejectCommon: missing; keep every key of the configuration (the default is true)`. The keys inside `authentication.tokens` are the exception: every backend fills in their defaults.
 
 You can check the file at any time without starting the server:
 

@@ -87,7 +87,7 @@ func TestRejectedConfigurations(t *testing.T) {
 			at(m, "authentication", "emailVerification")["mode"] = "off"
 			at(m, "authentication", "registration")["signInAfterRegistration"] = true
 		}, "revealExistingEmail"},
-		"a missing section": {func(m map[string]any) { delete(m, "authorization") }, "defaultRoles"},
+		"a missing section": {func(m map[string]any) { delete(m, "authorization") }, "authorization is required"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -166,4 +166,60 @@ func TestNoFieldHoldsASecret(t *testing.T) {
 		}
 	}
 	walk(reflect.TypeOf(Config{}), "Config")
+}
+
+// TestEveryKeyIsRequired deletes each key of the default configuration in turn. Go would read a
+// missing key as its zero value, so a file without password.rejectCommon would accept common
+// passwords and one without sessions.touchIntervalSeconds would write the session on every request.
+func TestEveryKeyIsRequired(t *testing.T) {
+	raw, err := os.ReadFile("testdata/default.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var base map[string]any
+	if err := json.Unmarshal(raw, &base); err != nil {
+		t.Fatal(err)
+	}
+	var paths [][]string
+	var walk func(m map[string]any, prefix []string)
+	walk = func(m map[string]any, prefix []string) {
+		for key, value := range m {
+			path := append(append([]string{}, prefix...), key)
+			if strings.Join(path, ".") == "authorization.roles" {
+				paths = append(paths, path) // the map itself is required; its roles are yours
+				continue
+			}
+			paths = append(paths, path)
+			if nested, ok := value.(map[string]any); ok {
+				walk(nested, path)
+			}
+		}
+	}
+	walk(base, nil)
+	if len(paths) < 80 {
+		t.Fatalf("expected the whole default configuration, got %d keys", len(paths))
+	}
+	for _, path := range paths {
+		name := strings.Join(path, ".")
+		t.Run(name, func(t *testing.T) {
+			_, err := edit(t, func(m map[string]any) { delete(at(m, path[:len(path)-1]...), path[len(path)-1]) })
+			if err == nil || !strings.Contains(err.Error(), name+" is required") {
+				t.Fatalf("want %q, got %v", name+" is required", err)
+			}
+		})
+	}
+}
+
+func TestTheTokenProfileFillsItsOwnDefaults(t *testing.T) {
+	c, err := edit(t, func(m map[string]any) {
+		at(m, "authentication")["tokens"] = map[string]any{
+			"enabled": true, "issuer": "https://api.example.com", "audience": "example",
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tok := c.Authentication.Tokens; tok.Algorithm != "ES256" || tok.AccessTokenTTLSeconds != 300 {
+		t.Fatalf("defaults not filled: %+v", tok)
+	}
 }
