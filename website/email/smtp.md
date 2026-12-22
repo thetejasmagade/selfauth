@@ -1,7 +1,7 @@
 ---
 title: Send email over SMTP (Amazon SES, Google Workspace and more)
-description: Connect any SMTP server to a SelfAuth project, including Amazon SES, Google Workspace and your host's mail server, with working mailer code for Express, Fastify (TypeScript, with nodemailer) and Gin (Go, standard library), and the errors people hit.
-keywords: [smtp, amazon ses, ses smtp, nodemailer, gmail, google workspace, send email, mailer, createMailer, NewMailer, starttls, express, fastify, gin]
+description: Connect any SMTP server to a SelfAuth project, including Amazon SES, Google Workspace and your host's mail server, with working mailer code for Express, Fastify and Next.js (TypeScript, with nodemailer), Gin (Go) and Flask (Python, both with their standard library), and the errors people hit.
+keywords: [smtp, amazon ses, ses smtp, nodemailer, gmail, google workspace, send email, mailer, createMailer, NewMailer, starttls, express, fastify, gin, flask, python, next.js]
 ---
 
 # Send email over SMTP
@@ -48,7 +48,7 @@ npm install nodemailer
 npm install --save-dev @types/nodemailer
 ```
 
-The Go version needs nothing new: it uses Go's own `net/smtp`.
+The Go and Python versions need nothing new: they use Go's `net/smtp` and Python's `smtplib`.
 
 ::: warning Go: replace YOUR_MODULE first
 The Go code imports `YOUR_MODULE/internal/auth` and `YOUR_MODULE/internal/config`. `YOUR_MODULE` is a placeholder: change it, in both imports, to your own module name, which is the first line of `go.mod` (`module …`). With a frontend that file is `server/go.mod`. Skipping this gives `package YOUR_MODULE/internal/auth is not in std`.
@@ -232,6 +232,68 @@ func NewMailer(env config.Env) (auth.Mailer, error) {
 }
 ```
 
+```python [Python: app/mailer.py]
+"""The application's mailer."""
+
+from __future__ import annotations
+
+import os
+import smtplib
+import ssl
+from email.message import EmailMessage as MimeMessage
+
+from .auth.mailer import DevConsoleMailer, EmailMessage, Mailer
+from .config import Env
+
+
+def tls_context() -> ssl.SSLContext:
+    """The certificate check for the SMTP server. A function so a test can trust a throwaway certificate."""
+    return ssl.create_default_context()
+
+
+class SmtpMailer:
+    def __init__(self, host: str, port: int, user: str, password: str, sender: str) -> None:
+        self._host, self._port, self._user, self._password, self._sender = host, port, user, password, sender
+
+    def send(self, message: EmailMessage) -> None:
+        mime = MimeMessage()
+        mime["From"], mime["To"], mime["Subject"] = self._sender, message.to, message.subject
+        mime.set_content(message.text)  # already holds the sentence and the link
+        try:
+            if self._port == 465:  # encrypted from the first byte
+                server = smtplib.SMTP_SSL(self._host, self._port, timeout=10, context=tls_context())
+            else:  # the others upgrade with STARTTLS
+                server = smtplib.SMTP(self._host, self._port, timeout=10)
+            with server:
+                if self._port != 465:
+                    server.ehlo()
+                    if not server.has_extn("starttls"):  # never send the password over an unencrypted connection
+                        raise RuntimeError("the SMTP server does not offer STARTTLS: refusing to send the password unencrypted")
+                    server.starttls(context=tls_context())
+                server.login(self._user, self._password)
+                server.send_message(mime)
+        except smtplib.SMTPResponseException as error:
+            # The server's reply code only (535 for a wrong password, …): never the message or the link.
+            raise RuntimeError(f"SMTP server rejected the email ({error.smtp_code})") from None
+        except smtplib.SMTPRecipientsRefused:
+            raise RuntimeError("SMTP server rejected the recipient") from None
+        except (OSError, smtplib.SMTPException):
+            raise RuntimeError("could not reach the SMTP server") from None
+
+
+def create_mailer(env: Env) -> Mailer:
+    host = os.environ.get("SMTP_HOST")
+    if not host:
+        if env.production:
+            raise RuntimeError("SMTP_HOST, SMTP_USER, SMTP_PASS and MAIL_FROM are required in production")
+        return DevConsoleMailer(production=False)  # development: print emails in the terminal
+    user, password = os.environ.get("SMTP_USER"), os.environ.get("SMTP_PASS")
+    sender = os.environ.get("MAIL_FROM")  # for example: "Notes <login@mail.example.com>"
+    if not user or not password or not sender:
+        raise RuntimeError("SMTP_USER, SMTP_PASS and MAIL_FROM are required when SMTP_HOST is set")
+    return SmtpMailer(host, int(os.environ.get("SMTP_PORT") or "587"), user, password, sender)
+```
+
 :::
 
 In the Go code, replace `YOUR_MODULE` in the two imports with your module name. It's whatever `go.mod` says on its first line (`server/go.mod` with a frontend).
@@ -266,6 +328,14 @@ export SMTP_PASS=your-smtp-password
 export MAIL_FROM="Notes <login@mail.example.com>"
 ```
 
+```text [Python: .env]
+SMTP_HOST=email-smtp.eu-west-1.amazonaws.com
+SMTP_PORT=587
+SMTP_USER=your-smtp-user
+SMTP_PASS=your-smtp-password
+MAIL_FROM=Notes <login@mail.example.com>
+```
+
 :::
 
 Start the server, then register:
@@ -280,15 +350,15 @@ An email titled "Verify your email" should arrive within a few seconds. With Ama
 
 ## How this was checked
 
-The TypeScript code compiles in generated Express and Fastify projects, and the Go code in a generated Gin project. Both were run against a local fake SMTP server that requires encryption and a login, and checked for the sender, the recipient, the subject and the message text, that the port 465 and `STARTTLS` paths both work, and that a refused login doesn't leak the message. I couldn't connect to a real provider, so send yourself a test email before real users depend on it.
+The code typechecks in generated Express, Fastify and Next.js projects, builds in a generated Gin project, and passes the generated tests in a Flask project. All three versions were run against two local fake SMTP servers that require encryption and a login: one with `STARTTLS` on port 587, and one encrypted from the first byte on port 465. Each delivered the message with the right sender, recipient, subject and text. A wrong password produced an error with the server's code only (`535`, or `EAUTH` in TypeScript), and a server that doesn't offer `STARTTLS` was refused before the password was sent. I couldn't connect to a real provider, so send yourself a test email before real users depend on it.
 
 ## If something went wrong
 
 | What you see | Usually |
 | --- | --- |
-| `SMTP server rejected the email (EAUTH)` (TypeScript), `smtp login: 535 …` (Go) | The user name or password is wrong. With Amazon SES, use SMTP credentials, not AWS access keys. With Gmail, use an app password. |
-| `ECONNECTION`, `ETIMEDOUT` or `could not reach the SMTP server` | The host or port is wrong, or a firewall blocks the port. Many hosts block port `25`: use `587`. |
-| `the SMTP server does not offer STARTTLS` (Go), `ESOCKET` with a certificate or TLS message (TypeScript) | The port and encryption don't match. Use `587` for STARTTLS, or `465` for encryption from the start. |
+| `SMTP server rejected the email (EAUTH)` (TypeScript), `smtp login: 535 …` (Go), `SMTP server rejected the email (535)` (Python) | The user name or password is wrong. With Amazon SES, use SMTP credentials, not AWS access keys. With Gmail, use an app password. |
+| `ECONNECTION` or `ETIMEDOUT` (TypeScript), `could not reach the SMTP server` (Go and Python) | The host or port is wrong, or a firewall blocks the port. Many hosts block port `25`: use `587`. |
+| `the SMTP server does not offer STARTTLS: refusing to send the password unencrypted` (Go and Python), `SMTP server rejected the email (ETLS)` (TypeScript) | The port and encryption don't match. Use `587` for STARTTLS, or `465` for encryption from the start. |
 | `smtp sender: 554 …` or `smtp recipient: 554 …` | The provider refused the From or To address. Check that the From domain is verified, and with Amazon SES, that you're out of the sandbox or the recipient is verified. |
 | `SMTP server rejected the recipient` (TypeScript) | The server took the message but refused the address. |
 | The email arrives in spam | The domain's DNS records aren't all in place yet. See [What every provider needs](./#what-every-provider-needs). |

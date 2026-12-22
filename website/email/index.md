@@ -13,7 +13,7 @@ SelfAuth writes the emails (verify your address, reset your password) but doesn'
 | Development | Emails are printed in the server's terminal, one-time links included. Nothing is sent. |
 | Production | The server refuses to start until a real mailer is connected. That's on purpose: otherwise sign-up would work and nobody would ever receive a verification email. |
 
-This section has a ready-made mailer for each of the common providers, in TypeScript (Express and Fastify) and in Go (Gin). Flask (Python) has a ready-made mailer for [Resend](./resend) and a [template](./other-providers) for every other provider; the other pages' TypeScript tabs give the URL, headers and fields to put in it. Pick one, copy the code, set two or three environment variables, and you're done.
+This section has a ready-made mailer for each of the common providers, in TypeScript (Express, Fastify and Next.js), Go (Gin) and Python (Flask). Pick one, copy the code, set two or three environment variables, and you're done. For a provider that isn't listed, there's a [template](./other-providers) in all three languages.
 
 ## Pick a provider
 
@@ -63,6 +63,20 @@ type EmailMessage struct {
 }
 ```
 
+```python [Python]
+class Mailer(Protocol):
+    def send(self, message: EmailMessage) -> None: ...
+
+
+@dataclass
+class EmailMessage:
+    kind: str  # "verification", "passwordReset", ...
+    to: str
+    subject: str
+    text: str  # the finished sentence, link included
+    link: str = ""  # set for messages that carry a link
+```
+
 :::
 
 `text` already holds the whole message with the link in it, so the simplest mailer sends `subject` and `text` exactly as they are. That's what every page here does. The five kinds:
@@ -90,7 +104,7 @@ SelfAuth itself reads no email variables: they are read by the mailer code on yo
 
 Where to set them:
 
-- **On your computer:** in `.env` (Express and Fastify, and Flask), or exported in your shell (Gin; its server doesn't read `.env`). Leave them unset in development and emails are printed in the terminal instead, which is usually what you want.
+- **On your computer:** in `.env` (Express, Fastify, Next.js and Flask), or exported in your shell (Gin; its server doesn't read `.env`). Leave them unset in development and emails are printed in the terminal instead, which is usually what you want.
 - **In production:** in your hosting platform's environment settings, never in a file in your repository. Without the provider's key the server refuses to start in production, and the error names the missing variable.
 
 Each provider's page has the same list with where to find each value in the provider's dashboard. [Environment variables](/reference/environment#email-provider-variables) lists them with the rest.
@@ -99,11 +113,11 @@ Each provider's page has the same list with where to find each value in the prov
 
 | Backend | File | Function |
 | --- | --- | --- |
-| Express, Fastify | `src/email/mailer.ts` | `createMailer(env)` |
+| Express, Fastify, Next.js | `src/email/mailer.ts` | `createMailer(env)` |
 | Gin | `internal/email/mailer.go` | `NewMailer(env)` |
 | Flask | `app/mailer.py` | `create_mailer(env)` |
 
-In a project with a frontend, the Express, Fastify, Gin and Flask paths are under `server/`. Replace the whole file with the code from your provider's page.
+In a project with `server/` and `client/` folders, the path is under `server/`. A Next.js backend with its own pages (`--frontend next`) is one app, so the path stays as it is. Replace the whole file with the code from your provider's page.
 
 ## How every page works
 

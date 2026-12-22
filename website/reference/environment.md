@@ -69,7 +69,7 @@ To rotate it, set the new value as `SELFAUTH_CSRF_SECRET`, move the old one to `
 
 ## Email provider variables
 
-These are not read by SelfAuth itself: they are read by the mailer you add before production, in `src/email/mailer.ts` (Express, Fastify), `internal/email/mailer.go` (Gin) or `app/mailer.py` (Flask). Without a mailer, development prints emails in the terminal and production refuses to start. Set only the variables for your provider; the [email section](/email/) has the code and where to find each value.
+These are not read by SelfAuth itself: they are read by the mailer you add before production, in `src/email/mailer.ts` (Express, Fastify, Next.js), `internal/email/mailer.go` (Gin) or `app/mailer.py` (Flask). Without a mailer, development prints emails in the terminal and production refuses to start. Set only the variables for your provider; the [email section](/email/) has the code and where to find each value.
 
 | Provider | Variables | Notes |
 | --- | --- | --- |

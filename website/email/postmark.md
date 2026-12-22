@@ -1,7 +1,7 @@
 ---
 title: Send email with Postmark
-description: Connect Postmark to a SelfAuth project, with working mailer code for Express, Fastify (TypeScript) and Gin (Go), the environment variables to set, how to try it locally and the errors people hit.
-keywords: [postmark, send email, postmark api, mailer, createMailer, NewMailer, transactional email, express, fastify, gin]
+description: Connect Postmark to a SelfAuth project, with working mailer code for Express, Fastify and Next.js (TypeScript), Gin (Go) and Flask (Python), the environment variables to set, how to try it locally and the errors people hit.
+keywords: [postmark, send email, postmark api, mailer, createMailer, NewMailer, transactional email, express, fastify, gin, flask, python, next.js]
 ---
 
 # Send email with Postmark
@@ -148,6 +148,66 @@ func NewMailer(env config.Env) (auth.Mailer, error) {
 }
 ```
 
+```python [Python: app/mailer.py]
+"""The application's mailer."""
+
+from __future__ import annotations
+
+import json
+import os
+import urllib.error
+import urllib.request
+
+from .auth.mailer import DevConsoleMailer, EmailMessage, Mailer
+from .config import Env
+
+# A variable so a test can point it at a fake server.
+POSTMARK_URL = "https://api.postmarkapp.com/email"
+
+
+class PostmarkMailer:
+    def __init__(self, token: str, sender: str) -> None:
+        self._token, self._sender = token, sender
+
+    def send(self, message: EmailMessage) -> None:
+        body = {
+            "From": self._sender, "To": message.to, "Subject": message.subject,
+            "TextBody": message.text,  # already holds the sentence and the link
+            "MessageStream": "outbound",
+            "TrackLinks": "None",  # the links hold one-time tokens: no click tracking
+        }
+        request = urllib.request.Request(
+            POSTMARK_URL,
+            data=json.dumps(body).encode(),
+            headers={
+                "X-Postmark-Server-Token": self._token,
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=10):
+                return
+        except urllib.error.HTTPError as error:
+            # Status only: never log the message, the link or the response body.
+            raise RuntimeError(f"Postmark rejected the email (HTTP {error.code})") from None
+        except OSError:
+            raise RuntimeError("could not reach Postmark") from None  # never include the request: it holds the link
+
+
+def create_mailer(env: Env) -> Mailer:
+    token = os.environ.get("POSTMARK_SERVER_TOKEN")
+    sender = os.environ.get("MAIL_FROM")  # for example: "Notes <login@mail.example.com>"
+    if not token:
+        if env.production:
+            raise RuntimeError("POSTMARK_SERVER_TOKEN and MAIL_FROM are required in production")
+        return DevConsoleMailer(production=False)  # development: print emails in the terminal
+    if not sender:
+        raise RuntimeError("MAIL_FROM is required when POSTMARK_SERVER_TOKEN is set")
+    return PostmarkMailer(token, sender)
+```
+
 :::
 
 In the Go code, replace `YOUR_MODULE` in the two imports with your module name. It's whatever `go.mod` says on its first line (`server/go.mod` with a frontend).
@@ -176,6 +236,11 @@ export POSTMARK_SERVER_TOKEN=your-server-token
 export MAIL_FROM="Notes <login@mail.example.com>"
 ```
 
+```text [Python: .env]
+POSTMARK_SERVER_TOKEN=your-server-token
+MAIL_FROM=Notes <login@mail.example.com>
+```
+
 :::
 
 Start the server, then register:
@@ -190,7 +255,7 @@ An email titled "Verify your email" should arrive within a few seconds. If it do
 
 ## How this was checked
 
-The code compiles in generated Express, Fastify and Gin projects, and it was run against a local fake server that checks the URL, the `X-Postmark-Server-Token` header and the JSON body described in Postmark's API reference, and that an error response doesn't leak the message. I couldn't call the real Postmark service, so send yourself a test email before real users depend on it.
+The code typechecks in generated Express, Fastify and Next.js projects, builds in a generated Gin project, and passes the generated tests in a Flask project. All three versions were run against a local fake server that checks the URL, the `X-Postmark-Server-Token` header and the JSON body described in Postmark's API reference. The three sent the same request. When the fake server answered with an error, each reported only the status (`Postmark rejected the email (HTTP 422)`), never the address, the link or the response body. I couldn't call the real Postmark service, so send yourself a test email before real users depend on it.
 
 ## If something went wrong
 
@@ -200,5 +265,5 @@ The code compiles in generated Express, Fastify and Gin projects, and it was run
 | `Postmark rejected the email (HTTP 422)` | Postmark refused the request. The usual cause is a `MAIL_FROM` that isn't a confirmed sender signature or on a verified domain. The Activity page and the API's error message in the dashboard say which. |
 | `Postmark rejected the email (HTTP 429)` | Too many requests too quickly. |
 | The email is rejected for the recipient | A new account may only be able to send to addresses on your own domain until Postmark approves it. |
-| `could not reach Postmark` (Go), `fetch failed` (TypeScript) | No network route to `api.postmarkapp.com`: a firewall, or the host blocks outgoing requests. |
+| `could not reach Postmark` (Go and Python), `fetch failed` (TypeScript) | No network route to `api.postmarkapp.com`: a firewall, or the host blocks outgoing requests. |
 | The email arrives in spam | The domain's DNS records aren't all in place yet. See [What every provider needs](./#what-every-provider-needs). |

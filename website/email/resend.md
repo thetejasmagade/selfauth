@@ -1,7 +1,7 @@
 ---
 title: Send email with Resend
-description: Connect Resend to a SelfAuth project, with working mailer code for Express, Fastify (TypeScript), Gin (Go) and Flask (Python), the environment variables to set, how to try it locally and the errors people hit.
-keywords: [resend, send email, resend api, mailer, createMailer, NewMailer, transactional email, express, fastify, gin, flask, python]
+description: Connect Resend to a SelfAuth project, with working mailer code for Express, Fastify and Next.js (TypeScript), Gin (Go) and Flask (Python), the environment variables to set, how to try it locally and the errors people hit.
+keywords: [resend, send email, resend api, mailer, createMailer, NewMailer, transactional email, express, fastify, gin, flask, python, next.js]
 ---
 
 # Send email with Resend
@@ -235,7 +235,7 @@ An email titled "Verify your email" should arrive within a few seconds. If it do
 
 ## How this was checked
 
-The code compiles in generated Express, Fastify and Gin projects, the Python version passes its own tests in a generated Flask project, and it was run against a local fake server that checks the URL, the `Authorization` header and the JSON body described in Resend's API reference, and that an error response doesn't leak the message. I couldn't call the real Resend service, so send yourself a test email before real users depend on it.
+The code typechecks in generated Express, Fastify and Next.js projects, builds in a generated Gin project, and passes the generated tests in a Flask project. All three versions were run against a local fake server that checks the URL, the `Authorization` header and the JSON body described in Resend's API reference. The three sent the same request. When the fake server answered with an error, each reported only the status (`Resend rejected the email (HTTP 422)`), never the address, the link or the response body. I couldn't call the real Resend service, so send yourself a test email before real users depend on it.
 
 ## If something went wrong
 

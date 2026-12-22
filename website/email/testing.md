@@ -1,6 +1,6 @@
 ---
 title: Test your mailer
-description: Write automated tests for your email provider code in a SelfAuth project, using a fake server so no real email is sent, for Express and Fastify (node:test), Gin (go test) and Flask (pytest), including a check that errors never contain the one-time link.
+description: Write automated tests for your email provider code in a SelfAuth project, using a fake server so no real email is sent, for Express, Fastify and Next.js (node:test), Gin (go test) and Flask (pytest), including a check that errors never contain the one-time link.
 keywords: [test mailer, test email, fake server, node test, go test, httptest, mock fetch, resend, createMailer, NewMailer]
 ---
 
@@ -13,9 +13,9 @@ Your mailer is code that sends login links. A test makes sure nobody breaks it b
 3. Check what the fake received: the URL, the key, and the fields.
 4. Make the fake answer with an error, and check that the error doesn't contain the one-time link.
 
-The examples use [Resend](./resend). For another provider, change the URL, the header and the fields in the checks to match its page.
+The examples use [Resend](./resend). For another provider, change the URL, the header and the fields in the checks to match its page. `npm test`, `go test ./...` and `pytest` run the test with the rest of the project's tests.
 
-## TypeScript (Express and Fastify)
+## TypeScript (Express, Fastify and Next.js)
 
 Create `test/mailer.test.ts`:
 
@@ -103,10 +103,10 @@ describe("mailer", () => {
 });
 ```
 
-Run it:
+Run it on its own:
 
 ```bash
-npm test
+node --test test/mailer.test.ts
 ```
 
 ```text
@@ -356,6 +356,16 @@ Run it:
 pytest tests/test_mailer.py -v
 ```
 
+```text
+tests/test_mailer.py::test_points_at_resend PASSED                       [ 20%]
+tests/test_mailer.py::test_sends_the_message_to_resend PASSED            [ 40%]
+tests/test_mailer.py::test_fails_with_the_status_and_without_the_link PASSED [ 60%]
+tests/test_mailer.py::test_production_needs_a_key PASSED                 [ 80%]
+tests/test_mailer.py::test_development_prints_emails PASSED              [100%]
+
+============================== 5 passed in 1.04s ===============================
+```
+
 The mailer keeps its URL in a module variable, `RESEND_URL`, so `monkeypatch.setattr` can point it at the fake server for one test. Because the other tests replace the URL, `test_points_at_resend` checks the real one. `monkeypatch.setenv` sets the keys for one test and puts them back afterwards.
 
 ## Check it worked
@@ -365,5 +375,6 @@ Break the mailer on purpose: change the URL in `mailer.ts`, `mailer.go` or `mail
 ## If something went wrong
 
 - **`Cannot read properties of undefined` (TypeScript).** The mailer didn't call `fetch`. A key is probably missing: both tests set `RESEND_API_KEY` and `MAIL_FROM` first.
-- **The test tries to reach the real provider.** The fake isn't in place. In TypeScript, call `fakeProvider(...)` before `send`. In Go, call `fakeProvider(t, ...)` before `NewMailer` and `Send`.
+- **The test tries to reach the real provider.** The fake isn't in place. In TypeScript, call `fakeProvider(...)` before `send`. In Go, call `fakeProvider(t, ...)` before `NewMailer` and `Send`. In Python, use the `provider` fixture in the test's arguments.
 - **`undefined: resendURL` (Go).** Your mailer file is for another provider. Use the name of the variable in your own file.
+- **`AttributeError: … has no attribute 'RESEND_URL'` (Python).** The same: use the URL variable of your own mailer, such as `POSTMARK_URL`. Mailgun's mailer reads its address from `MAILGUN_BASE_URL`, so set that with `monkeypatch.setenv` instead.
