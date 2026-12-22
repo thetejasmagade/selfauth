@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -189,6 +190,15 @@ type Config struct {
 // Parse decodes a resolved configuration. Unknown fields are rejected so a
 // typo cannot silently weaken a setting, and out-of-range values are errors.
 func Parse(data []byte) (*Config, error) {
+	// Every key must be present: Go reads a missing one as its zero value, so a file without
+	// password.rejectCommon would silently accept common passwords. Optional keys are omitempty.
+	var raw map[string]any
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, fmt.Errorf("invalid selfauth configuration: %w", err)
+	}
+	if missing := missingKeys(reflect.TypeOf(Config{}), raw, ""); len(missing) > 0 {
+		return nil, errors.Join(missing...)
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	var c Config
@@ -199,6 +209,35 @@ func Parse(data []byte) (*Config, error) {
 		return nil, err
 	}
 	return &c, nil
+}
+
+// missingKeys reports each key of t that raw leaves out, as "<path> is required". Keys tagged
+// omitempty are optional (the token profile, its refresh limit, issuer and audience), and maps
+// (the roles you define) hold your own keys, so neither is checked.
+func missingKeys(t reflect.Type, raw map[string]any, prefix string) []error {
+	var missing []error
+	for i := range t.NumField() {
+		field := t.Field(i)
+		name, options, _ := strings.Cut(field.Tag.Get("json"), ",")
+		if name == "" || name == "-" || strings.Contains(options, "omitempty") {
+			continue
+		}
+		path := name
+		if prefix != "" {
+			path = prefix + "." + name
+		}
+		value, ok := raw[name]
+		if !ok {
+			missing = append(missing, fmt.Errorf("%s is required", path))
+			continue
+		}
+		if field.Type.Kind() == reflect.Struct {
+			if nested, isObject := value.(map[string]any); isObject {
+				missing = append(missing, missingKeys(field.Type, nested, path)...)
+			}
+		}
+	}
+	return missing
 }
 
 // Load reads and validates a configuration file.
