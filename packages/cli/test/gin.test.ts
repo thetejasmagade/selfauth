@@ -266,6 +266,19 @@ describe("a generated Gin project", () => {
     expect((await runValidation(dir)).problems).toEqual([]);
   });
 
+  it("reports a key left out of the configuration, which Go would read as its zero value", async () => {
+    const dir = await temp();
+    await applyPlan(dir, await planInit(answers("sqlite")));
+    const path = join(dir, "selfauth.config.json");
+    const config = JSON.parse(await readFile(path, "utf8"));
+    // Without the key, Gin's loader reads rejectCommon as false: common passwords would be accepted.
+    delete config.authentication.password.rejectCommon;
+    await writeFile(path, JSON.stringify(config));
+    expect((await runValidation(dir)).problems).toEqual([
+      "config authentication.password.rejectCommon: missing; keep every key of the configuration (the default is true)",
+    ]);
+  });
+
   it("notices an edited configuration that breaks the schema, and a deleted file", async () => {
     const dir = await temp();
     await applyPlan(dir, await planInit(answers()));

@@ -106,6 +106,35 @@ export const isPythonProject = (manifest: Manifest | null): boolean =>
 export const isNativeProject = (manifest: Manifest | null): boolean =>
   isGoProject(manifest) || isPythonProject(manifest);
 
+/**
+ * Keys the schema filled in with a default because the file left them out. `parseConfig` accepts
+ * such a file, but the Gin and Flask loaders refuse it (or, in Go, read a missing value as its zero
+ * value: a missing `password.rejectCommon` would turn the common-password check off), and the
+ * TypeScript type requires every key too. So every key the schema resolves must be in the file.
+ * Two exceptions: the roles you define (`authorization.roles` is a map of your own), and the keys
+ * inside `authentication.tokens`, an optional block whose defaults every backend fills in.
+ */
+export function missingConfigKeys(raw: unknown, resolved: unknown, path: string[] = []): string[] {
+  if (!isPlainObject(resolved) || !isPlainObject(raw)) return [];
+  const here = path.join(".");
+  if (here === "authorization.roles" || here === "authentication.tokens") return [];
+  const missing: string[] = [];
+  for (const [key, value] of Object.entries(resolved)) {
+    if (value === undefined) continue;
+    const at = [...path, key];
+    if (!(key in raw))
+      missing.push(
+        `config ${at.join(".")}: missing; keep every key of the configuration (the default is ${JSON.stringify(value)})`,
+      );
+    else missing.push(...missingConfigKeys(raw[key], value, at));
+  }
+  return missing;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 /** Imports the project's selfauth.config.ts (Node ≥ 22.18 runs TypeScript directly) and validates it. */
 export async function loadConfig(
   dir: string,
@@ -119,7 +148,8 @@ export async function loadConfig(
     const mod = (await import(`${pathToFileURL(path).href}?t=${Date.now()}`)) as {
       config?: unknown;
     };
-    return { config: parseConfig(mod.config), errors: [] };
+    const config = parseConfig(mod.config);
+    return { config, errors: missingConfigKeys(mod.config, config) };
   } catch (error) {
     const issues = (error as { issues?: { path: PropertyKey[]; message: string }[] }).issues;
     return {
@@ -136,7 +166,9 @@ async function loadJsonConfig(dir: string): Promise<{ config?: SelfAuthConfig; e
   const path = join(dir, file);
   if (!existsSync(path)) return { errors: [`${file} not found`] };
   try {
-    return { config: parseConfig(JSON.parse(await readFile(path, "utf8"))), errors: [] };
+    const raw: unknown = JSON.parse(await readFile(path, "utf8"));
+    const config = parseConfig(raw);
+    return { config, errors: missingConfigKeys(raw, config) };
   } catch (error) {
     const issues = (error as { issues?: { path: PropertyKey[]; message: string }[] }).issues;
     return {

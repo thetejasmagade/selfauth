@@ -240,6 +240,22 @@ describe("a generated Flask project", () => {
     expect((await runValidation(dir)).problems).toEqual([]);
   });
 
+  it("reports a key left out of the configuration, which the Flask server refuses", async () => {
+    const dir = await temp();
+    await applyPlan(dir, await planInit(answers("sqlite", { tokens: true })));
+    const path = join(dir, "selfauth.config.json");
+    const config = JSON.parse(await readFile(path, "utf8"));
+    delete config.authentication.rateLimit.passwordChange;
+    // The keys inside the optional tokens block are filled in by every backend.
+    delete config.authentication.tokens.clockSkewSeconds;
+    await writeFile(path, JSON.stringify(config));
+    const { problems } = await runValidation(dir);
+    expect(problems).toEqual([
+      expect.stringContaining("config authentication.rateLimit.passwordChange: missing"),
+    ]);
+    expect((await diagnose(dir)).errors).toContain(problems[0]);
+  });
+
   it("warns when revealExistingEmail is on (SEC-ENUM-004)", async () => {
     const dir = await temp();
     await applyPlan(dir, await planInit(answers()));

@@ -16,6 +16,7 @@ import {
   fileDrift,
   loadManifest,
   planInit,
+  runValidation,
   sha256,
   stackFiles,
   type InitAnswers,
@@ -315,6 +316,20 @@ describe("diagnose (selfauth doctor)", () => {
   it("recognises a directory that is not a SelfAuth project", async () => {
     expect((await diagnose(await temp())).errors).toEqual([
       "not a SelfAuth project (selfauth.manifest.json not found)",
+    ]);
+  });
+});
+
+describe("validate on a TypeScript configuration", () => {
+  it("reports a key left out of selfauth.config.ts, which the TypeScript type requires", async () => {
+    const dir = await temp();
+    await applyPlan(dir, await planInit(answers("memory")));
+    const path = join(dir, "src/config/selfauth.config.ts");
+    const text = await readFile(path, "utf8");
+    expect(text).toContain('"touchIntervalSeconds": 60,');
+    await writeFile(path, text.replace(/\n\s*"touchIntervalSeconds": 60,/, ""));
+    expect((await runValidation(dir)).problems).toEqual([
+      "config authentication.sessions.touchIntervalSeconds: missing; keep every key of the configuration (the default is 60)",
     ]);
   });
 });
