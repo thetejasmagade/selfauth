@@ -12,6 +12,12 @@ onlyBuiltDependencies:
   - better-sqlite3
   - prisma
 
+# Patched versions forced onto transitive dependencies.
+overrides:
+  # mysql2 SQL injection under NO_BACKSLASH_ESCAPES (GHSA-f763-mv98-7rv9, high), reached via
+  # prisma > mysql2. Prisma 7.10.1 pins 3.24.x; 3.25.0 is the first patched release.
+  mysql2: "^3.25.0"
+
 # Advisories accepted on purpose. Review and remove each once a patched release exists.
 auditConfig:
   ignoreGhsas:
