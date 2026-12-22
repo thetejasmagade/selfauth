@@ -1,7 +1,7 @@
 ---
 title: Send email with SendGrid
-description: Connect SendGrid to a SelfAuth project, with working mailer code for Express, Fastify (TypeScript) and Gin (Go), the environment variables to set, how to try it locally and the errors people hit.
-keywords: [sendgrid, send email, sendgrid api, mail send, mailer, createMailer, NewMailer, transactional email, express, fastify, gin]
+description: Connect SendGrid to a SelfAuth project, with working mailer code for Express, Fastify and Next.js (TypeScript), Gin (Go) and Flask (Python), the environment variables to set, how to try it locally and the errors people hit.
+keywords: [sendgrid, send email, sendgrid api, mail send, mailer, createMailer, NewMailer, transactional email, express, fastify, gin, flask, python, next.js]
 ---
 
 # Send email with SendGrid
@@ -166,6 +166,67 @@ func NewMailer(env config.Env) (auth.Mailer, error) {
 }
 ```
 
+```python [Python: app/mailer.py]
+"""The application's mailer."""
+
+from __future__ import annotations
+
+import json
+import os
+import urllib.error
+import urllib.request
+from email.utils import parseaddr
+
+from .auth.mailer import DevConsoleMailer, EmailMessage, Mailer
+from .config import Env
+
+# A variable so a test can point it at a fake server.
+SENDGRID_URL = "https://api.sendgrid.com/v3/mail/send"
+
+
+class SendGridMailer:
+    def __init__(self, api_key: str, sender: str) -> None:
+        name, address = parseaddr(sender)  # "Notes <login@mail.example.com>" -> ("Notes", "login@…")
+        self._api_key = api_key
+        self._sender = {"email": address, "name": name} if name else {"email": address}
+
+    def send(self, message: EmailMessage) -> None:
+        body = {
+            "personalizations": [{"to": [{"email": message.to}]}],
+            "from": self._sender,
+            "subject": message.subject,
+            "content": [{"type": "text/plain", "value": message.text}],  # already holds the sentence and the link
+            # The links hold one-time tokens: keep them out of SendGrid's click tracking.
+            "tracking_settings": {"click_tracking": {"enable": False, "enable_text": False}},
+        }
+        request = urllib.request.Request(
+            SENDGRID_URL,
+            data=json.dumps(body).encode(),
+            headers={"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=10):
+                return
+        except urllib.error.HTTPError as error:
+            # Status only: never log the message, the link or the response body.
+            raise RuntimeError(f"SendGrid rejected the email (HTTP {error.code})") from None
+        except OSError:
+            raise RuntimeError("could not reach SendGrid") from None  # never include the request: it holds the link
+
+
+def create_mailer(env: Env) -> Mailer:
+    api_key = os.environ.get("SENDGRID_API_KEY")
+    sender = os.environ.get("MAIL_FROM")  # for example: "Notes <login@mail.example.com>"
+    if not api_key:
+        if env.production:
+            raise RuntimeError("SENDGRID_API_KEY and MAIL_FROM are required in production")
+        return DevConsoleMailer(production=False)  # development: print emails in the terminal
+    if not sender:
+        raise RuntimeError("MAIL_FROM is required when SENDGRID_API_KEY is set")
+    return SendGridMailer(api_key, sender)
+```
+
 :::
 
 In the Go code, replace `YOUR_MODULE` in the two imports with your module name. It's whatever `go.mod` says on its first line (`server/go.mod` with a frontend).
@@ -194,6 +255,11 @@ export SENDGRID_API_KEY=SG.your_key_here
 export MAIL_FROM="Notes <login@mail.example.com>"
 ```
 
+```text [Python: .env]
+SENDGRID_API_KEY=SG.your_key_here
+MAIL_FROM=Notes <login@mail.example.com>
+```
+
 :::
 
 Start the server, then register:
@@ -208,7 +274,7 @@ An email titled "Verify your email" should arrive within a few seconds. If it do
 
 ## How this was checked
 
-The code compiles in generated Express, Fastify and Gin projects, and it was run against a local fake server that checks the URL, the `Authorization` header and the JSON body described in SendGrid's Mail Send reference, and that an error response doesn't leak the message. I couldn't call the real SendGrid service, so send yourself a test email before real users depend on it.
+The code typechecks in generated Express, Fastify and Next.js projects, builds in a generated Gin project, and passes the generated tests in a Flask project. All three versions were run against a local fake server that checks the URL, the `Authorization` header and the JSON body, click tracking off included, described in SendGrid's API reference. The three sent the same request. When the fake server answered with an error, each reported only the status (`SendGrid rejected the email (HTTP 422)`), never the address, the link or the response body. I couldn't call the real SendGrid service, so send yourself a test email before real users depend on it.
 
 ## If something went wrong
 
@@ -218,6 +284,6 @@ The code compiles in generated Express, Fastify and Gin projects, and it was run
 | `SendGrid rejected the email (HTTP 403)` | The key can't send mail (it needs the **Mail Send** permission), or the From address isn't a verified single sender or on an authenticated domain. SendGrid's error message in the Activity page says which. |
 | `SendGrid rejected the email (HTTP 400)` | The request was invalid. Check that `MAIL_FROM` has the form `Name <address@domain>`. |
 | `SendGrid rejected the email (HTTP 429)` | Too many requests too quickly, or the account's sending limit was reached. |
-| `could not reach SendGrid` (Go), `fetch failed` (TypeScript) | No network route to `api.sendgrid.com`: a firewall, or the host blocks outgoing requests. |
+| `could not reach SendGrid` (Go and Python), `fetch failed` (TypeScript) | No network route to `api.sendgrid.com`: a firewall, or the host blocks outgoing requests. |
 | `MAIL_FROM must look like …` when the server starts (Go) | `MAIL_FROM` isn't a valid address. |
 | The email arrives in spam | The domain's DNS records aren't all in place yet. See [What every provider needs](./#what-every-provider-needs). |

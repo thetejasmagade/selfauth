@@ -1,7 +1,7 @@
 ---
 title: Send email with Mailgun
-description: Connect Mailgun to a SelfAuth project, with working mailer code for Express, Fastify (TypeScript) and Gin (Go), the environment variables to set, US and EU regions, how to try it locally and the errors people hit.
-keywords: [mailgun, send email, mailgun api, mailer, createMailer, NewMailer, transactional email, eu region, express, fastify, gin]
+description: Connect Mailgun to a SelfAuth project, with working mailer code for Express, Fastify and Next.js (TypeScript), Gin (Go) and Flask (Python), the environment variables to set, US and EU regions, how to try it locally and the errors people hit.
+keywords: [mailgun, send email, mailgun api, mailer, createMailer, NewMailer, transactional email, eu region, express, fastify, gin, flask, python, next.js]
 ---
 
 # Send email with Mailgun
@@ -153,6 +153,63 @@ func NewMailer(env config.Env) (auth.Mailer, error) {
 }
 ```
 
+```python [Python: app/mailer.py]
+"""The application's mailer."""
+
+from __future__ import annotations
+
+import base64
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from .auth.mailer import DevConsoleMailer, EmailMessage, Mailer
+from .config import Env
+
+
+class MailgunMailer:
+    def __init__(self, api_key: str, domain: str, sender: str, base_url: str) -> None:
+        self._url = f"{base_url}/v3/{urllib.parse.quote(domain, safe='')}/messages"
+        self._authorization = "Basic " + base64.b64encode(f"api:{api_key}".encode()).decode()
+        self._sender = sender
+
+    def send(self, message: EmailMessage) -> None:
+        body = {
+            "from": self._sender, "to": message.to, "subject": message.subject,
+            "text": message.text,  # already holds the sentence and the link
+            "o:tracking-clicks": "no",  # the links hold one-time tokens: no click tracking
+        }
+        request = urllib.request.Request(
+            self._url,
+            data=urllib.parse.urlencode(body).encode(),  # a form, not JSON
+            headers={"Authorization": self._authorization, "Content-Type": "application/x-www-form-urlencoded"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=10):
+                return
+        except urllib.error.HTTPError as error:
+            # Status only: never log the message, the link or the response body.
+            raise RuntimeError(f"Mailgun rejected the email (HTTP {error.code})") from None
+        except OSError:
+            raise RuntimeError("could not reach Mailgun") from None  # never include the request: it holds the link
+
+
+def create_mailer(env: Env) -> Mailer:
+    api_key = os.environ.get("MAILGUN_API_KEY")
+    domain = os.environ.get("MAILGUN_DOMAIN")  # the domain you verified, for example "mail.example.com"
+    sender = os.environ.get("MAIL_FROM")  # for example: "Notes <login@mail.example.com>"
+    base_url = os.environ.get("MAILGUN_BASE_URL") or "https://api.mailgun.net"  # EU: https://api.eu.mailgun.net
+    if not api_key:
+        if env.production:
+            raise RuntimeError("MAILGUN_API_KEY, MAILGUN_DOMAIN and MAIL_FROM are required in production")
+        return DevConsoleMailer(production=False)  # development: print emails in the terminal
+    if not domain or not sender:
+        raise RuntimeError("MAILGUN_DOMAIN and MAIL_FROM are required when MAILGUN_API_KEY is set")
+    return MailgunMailer(api_key, domain, sender, base_url)
+```
+
 :::
 
 In the Go code, replace `YOUR_MODULE` in the two imports with your module name. It's whatever `go.mod` says on its first line (`server/go.mod` with a frontend).
@@ -187,6 +244,14 @@ export MAIL_FROM="Notes <login@mail.example.com>"
 # export MAILGUN_BASE_URL=https://api.eu.mailgun.net
 ```
 
+```text [Python: .env]
+MAILGUN_API_KEY=your-key
+MAILGUN_DOMAIN=mail.example.com
+MAIL_FROM=Notes <login@mail.example.com>
+# EU region only:
+# MAILGUN_BASE_URL=https://api.eu.mailgun.net
+```
+
 :::
 
 Start the server, then register:
@@ -201,7 +266,7 @@ An email titled "Verify your email" should arrive within a few seconds. If it do
 
 ## How this was checked
 
-The code compiles in generated Express, Fastify and Gin projects, and it was run against a local fake server that checks the URL, the basic-authentication header and the form fields described in Mailgun's API reference, and that an error response doesn't leak the message. I couldn't call the real Mailgun service, so send yourself a test email before real users depend on it.
+The code typechecks in generated Express, Fastify and Next.js projects, builds in a generated Gin project, and passes the generated tests in a Flask project. All three versions were run against a local fake server that checks the URL with your domain, the `Authorization: Basic` header and the form body, click tracking off included, described in Mailgun's API reference. The three sent the same request. When the fake server answered with an error, each reported only the status (`Mailgun rejected the email (HTTP 422)`), never the address, the link or the response body. I couldn't call the real Mailgun service, so send yourself a test email before real users depend on it.
 
 ## If something went wrong
 
@@ -211,5 +276,5 @@ The code compiles in generated Express, Fastify and Gin projects, and it was run
 | `Mailgun rejected the email (HTTP 404)` | The domain isn't found in this region. Check `MAILGUN_DOMAIN`, and set `MAILGUN_BASE_URL` to the EU address if your domain was created in the EU region. |
 | `Mailgun rejected the email (HTTP 403)` | The domain isn't verified yet, or you're using the sandbox domain and the recipient isn't an authorized recipient. |
 | `Mailgun rejected the email (HTTP 400)` | A field is missing or invalid. Check that `MAIL_FROM` is on your domain. |
-| `could not reach Mailgun` (Go), `fetch failed` (TypeScript) | No network route to Mailgun: a firewall, or the host blocks outgoing requests. |
+| `could not reach Mailgun` (Go and Python), `fetch failed` (TypeScript) | No network route to Mailgun: a firewall, or the host blocks outgoing requests. |
 | The email arrives in spam | The domain's DNS records aren't all in place yet. See [What every provider needs](./#what-every-provider-needs). |

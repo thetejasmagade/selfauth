@@ -1,7 +1,7 @@
 ---
 title: Send email with Brevo
-description: Connect Brevo (formerly Sendinblue) to a SelfAuth project, with working mailer code for Express, Fastify (TypeScript) and Gin (Go), the environment variables to set, how to try it locally and the errors people hit.
-keywords: [brevo, sendinblue, send email, brevo api, mailer, createMailer, NewMailer, transactional email, express, fastify, gin]
+description: Connect Brevo (formerly Sendinblue) to a SelfAuth project, with working mailer code for Express, Fastify and Next.js (TypeScript), Gin (Go) and Flask (Python), the environment variables to set, how to try it locally and the errors people hit.
+keywords: [brevo, sendinblue, send email, brevo api, mailer, createMailer, NewMailer, transactional email, express, fastify, gin, flask, python, next.js]
 ---
 
 # Send email with Brevo
@@ -163,6 +163,65 @@ func NewMailer(env config.Env) (auth.Mailer, error) {
 }
 ```
 
+```python [Python: app/mailer.py]
+"""The application's mailer."""
+
+from __future__ import annotations
+
+import json
+import os
+import urllib.error
+import urllib.request
+from email.utils import parseaddr
+
+from .auth.mailer import DevConsoleMailer, EmailMessage, Mailer
+from .config import Env
+
+# A variable so a test can point it at a fake server.
+BREVO_URL = "https://api.brevo.com/v3/smtp/email"
+
+
+class BrevoMailer:
+    def __init__(self, api_key: str, sender: str) -> None:
+        name, address = parseaddr(sender)  # "Notes <login@mail.example.com>" -> ("Notes", "login@…")
+        self._api_key = api_key
+        self._sender = {"email": address, "name": name} if name else {"email": address}
+
+    def send(self, message: EmailMessage) -> None:
+        body = {
+            "sender": self._sender,
+            "to": [{"email": message.to}],
+            "subject": message.subject,
+            "textContent": message.text,  # already holds the sentence and the link
+        }
+        request = urllib.request.Request(
+            BREVO_URL,
+            data=json.dumps(body).encode(),
+            headers={"api-key": self._api_key, "Accept": "application/json", "Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=10):
+                return
+        except urllib.error.HTTPError as error:
+            # Status only: never log the message, the link or the response body.
+            raise RuntimeError(f"Brevo rejected the email (HTTP {error.code})") from None
+        except OSError:
+            raise RuntimeError("could not reach Brevo") from None  # never include the request: it holds the link
+
+
+def create_mailer(env: Env) -> Mailer:
+    api_key = os.environ.get("BREVO_API_KEY")
+    sender = os.environ.get("MAIL_FROM")  # for example: "Notes <login@mail.example.com>"
+    if not api_key:
+        if env.production:
+            raise RuntimeError("BREVO_API_KEY and MAIL_FROM are required in production")
+        return DevConsoleMailer(production=False)  # development: print emails in the terminal
+    if not sender:
+        raise RuntimeError("MAIL_FROM is required when BREVO_API_KEY is set")
+    return BrevoMailer(api_key, sender)
+```
+
 :::
 
 In the Go code, replace `YOUR_MODULE` in the two imports with your module name. It's whatever `go.mod` says on its first line (`server/go.mod` with a frontend).
@@ -192,6 +251,11 @@ export BREVO_API_KEY=your-api-key
 export MAIL_FROM="Notes <login@mail.example.com>"
 ```
 
+```text [Python: .env]
+BREVO_API_KEY=your-api-key
+MAIL_FROM=Notes <login@mail.example.com>
+```
+
 :::
 
 Start the server, then register:
@@ -206,7 +270,7 @@ An email titled "Verify your email" should arrive within a few seconds. If it do
 
 ## How this was checked
 
-The code compiles in generated Express, Fastify and Gin projects, and it was run against a local fake server that checks the URL, the `api-key` header and the JSON body described in Brevo's API reference, and that an error response doesn't leak the message. I couldn't call the real Brevo service, so send yourself a test email before real users depend on it.
+The code typechecks in generated Express, Fastify and Next.js projects, builds in a generated Gin project, and passes the generated tests in a Flask project. All three versions were run against a local fake server that checks the URL, the `api-key` header and the JSON body described in Brevo's API reference. The three sent the same request. When the fake server answered with an error, each reported only the status (`Brevo rejected the email (HTTP 422)`), never the address, the link or the response body. I couldn't call the real Brevo service, so send yourself a test email before real users depend on it.
 
 ## If something went wrong
 
@@ -215,6 +279,6 @@ The code compiles in generated Express, Fastify and Gin projects, and it was run
 | `Brevo rejected the email (HTTP 401)` | The key is wrong, or you used an SMTP key instead of an API key, or *Authorized IPs* is on and your server's address isn't listed. |
 | `Brevo rejected the email (HTTP 400)` | The request was invalid. The usual cause is a sender that Brevo hasn't validated: add and validate the address in *Senders*. Also check that `MAIL_FROM` has the form `Name <address@domain>`. |
 | `Brevo rejected the email (HTTP 429)` | Too many requests too quickly, or your plan's sending limit was reached. |
-| `could not reach Brevo` (Go), `fetch failed` (TypeScript) | No network route to `api.brevo.com`: a firewall, or the host blocks outgoing requests. |
+| `could not reach Brevo` (Go and Python), `fetch failed` (TypeScript) | No network route to `api.brevo.com`: a firewall, or the host blocks outgoing requests. |
 | `MAIL_FROM must look like …` when the server starts (Go) | `MAIL_FROM` isn't a valid address. |
 | The email arrives in spam | The domain's DNS records aren't all in place yet. See [What every provider needs](./#what-every-provider-needs). |
