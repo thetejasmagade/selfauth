@@ -15,7 +15,7 @@ Everything about how the authentication code behaves is configuration, so you ra
 
 ## How it's checked
 
-The configuration is validated when the server starts, and the rules are strict:
+`selfauth validate` checks the configuration, and the rules are strict. Gin and Flask make the same checks when the server starts. Express, Fastify and Next.js check only a few production settings when they start: there, `npm run typecheck` catches unknown and missing keys, and `selfauth validate` the ranges and the cross-field rules:
 
 - Unknown keys are rejected, so a typo in a security setting can't be silently ignored.
 - Values outside the allowed range are rejected, not quietly adjusted. A weak setting fails fast instead of shipping.

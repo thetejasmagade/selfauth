@@ -32,7 +32,7 @@ Yes. SelfAuth is MIT licensed, and the generated output and templates are also o
 
 ### Is it secure? Is it production-ready?
 
-It has safe defaults and passes a 90-case conformance suite, but it's pre-alpha and nobody outside the project has audited it. That makes it good for evaluating, and for projects where you'll review the code yourself. Don't trust it blindly. Read the [Security model](/start/how-it-works) and [Going to production](/express/production).
+It has safe defaults, and every backend passes the 90-case conformance suite, but it's pre-alpha and nobody outside the project has audited it. That makes it good for evaluating, and for projects where you'll review the code yourself. Don't trust it blindly. Read the [Security model](/start/how-it-works) and [Going to production](/express/production).
 
 ### Why are passwords hashed with Argon2id?
 
@@ -66,7 +66,7 @@ Not built in. Accounts are identified by email.
 
 ### Can I change the look of the sign-in pages?
 
-Yes. The generated pages are unstyled HTML in `client/src/pages/auth/`, so edit them and add CSS freely.
+Yes. The generated pages are unstyled HTML, so edit them and add CSS freely. They're in `client/src/pages/auth/` for Vue and React, and `src/screens/auth/` for a Next.js frontend (`client/src/screens/auth/` next to another backend).
 
 ### Can I run it on serverless platforms?
 
@@ -76,23 +76,23 @@ The generated servers are ordinary long-running HTTP servers. With the in-memory
 
 ### Which frameworks are supported?
 
-Express 5, Fastify 5 (both TypeScript) and Gin (Go). Frontends are Vue 3 and React. See [Choose your stack](/start/pick-your-stack).
+Express 5, Fastify 5 and Next.js 16 (TypeScript), Gin (Go) and Flask (Python). Frontends are Vue 3, React and Next.js, or none for an API only. Every backend works with every database and every frontend. `npx selfauth list` prints the current list, and [Choose your stack](/start/pick-your-stack) helps you pick.
 
 ### Can I use Next.js, NestJS, Django, Laravel...?
 
-Next.js, yes, in two ways: as the backend, with its own API in route handlers (`--backend next`, [guide](/next/)), and as the frontend of any other backend (`--frontend next`, [how](/next/with-another-backend)). NestJS, Django and Laravel have no generated adapter. A frontend of any kind can call the [HTTP API](/reference/http) of a SelfAuth backend, but other backends aren't supported. SelfAuth can't be added to an existing Next.js app with `selfauth add` yet: generate a new project and move your code across.
+Next.js, yes, in two ways: as the backend, with its own API in route handlers (`--backend next`, [guide](/next/)), and as the frontend of any other backend (`--frontend next`, [how](/next/with-another-backend)). NestJS, Django and Laravel have no generated backend. A frontend of any kind can call the [HTTP API](/reference/http) of a SelfAuth backend. `selfauth add` works only on existing Express and Fastify projects: for Next.js, Gin and Flask, generate a new project and move your code across.
 
 ### Which databases?
 
-PostgreSQL, MySQL (8 or MariaDB), SQLite, MongoDB (6+) and in-memory. PostgreSQL is the best tested. Every database works with Express, Fastify, Next.js, Gin and Flask.
+PostgreSQL, MySQL 8, SQLite, MongoDB 6 or newer, and an in-memory store for trying things out. Every database works with Express, Fastify, Next.js, Gin and Flask, and each one passes the conformance suite. PostgreSQL has the production profile for Fastify and Next.js.
 
 ### Can I use it with an ORM other than Prisma?
 
-The shipped SQL stores use Prisma, and the Gin store uses pgx. You can write another store. See [Custom database store](/reference/server-typescript).
+The TypeScript backends use Prisma for SQL databases and Mongoose for MongoDB. Gin uses pgx and `database/sql`, and Flask uses psycopg, PyMySQL and `sqlite3`, with the official MongoDB drivers. You can write another store: it implements the store interface, and the project's store tests check it. See the server API page for your language, for example [TypeScript](/reference/server-typescript).
 
 ### Can I use SelfAuth in a monorepo?
 
-Yes, run the commands inside each package. See [Existing projects](/reference/cli/add).
+Yes. At the root, `selfauth detect` finds the packages and suggests a command for each. See [Monorepos](/reference/cli/add#monorepos).
 
 ## Using it
 
@@ -110,11 +110,11 @@ No. It's handy for `doctor`, `validate`, database review and upgrades, but the a
 
 ### Where do I put my own routes?
 
-In `src/routes/` (`internal/routes/` for Go). See [Add an API route](/express/endpoints).
+In `src/routes/` for Express and Fastify, `src/app/api/` for Next.js, `internal/routes/` for Gin and `app/routes.py` for Flask. Each guide's "Add endpoints" chapter shows how, for example [Express](/express/endpoints).
 
 ### How do I make the first admin?
 
-With a command you run on the server, after the person has registered and verified: `npm run db:create-admin you@example.com`. See [Permissions and roles](/express/permissions).
+With a command you run on the server, after the person has registered and verified: `npm run db:create-admin -- you@example.com` (`go run ./cmd/create-admin` for Gin, `python -m app.cmd.create_admin` for Flask). See [Permissions and roles](/express/permissions).
 
 ### Why is `/auth` not `/api/auth`?
 
@@ -126,7 +126,7 @@ Yes. Branch on `message.kind` in your mailer, and keep the link exactly as given
 
 ### How do I delete a user's data?
 
-Deleting an account removes the email and password, and keeps a tombstone and audit events. See [Data retention](/express/production).
+Deleting an account ends its sessions and one-time links, deletes the password, and frees the email so it can register again. A tombstone record stays, and security events may stay for your retention period, without the email in clear text. The rules are in the [specification](https://github.com/thetejasmagade/selfauth/blob/main/packages/spec/specs/AUTHENTICATION_SPEC.md#25-account-deletion-and-retention).
 
 ## Project
 
