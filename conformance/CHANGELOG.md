@@ -1,5 +1,11 @@
 # @selfauth/conformance
 
+## 0.23.5
+
+### Patch Changes
+
+- @selfauth/spec@0.23.5
+
 ## 0.23.4
 
 ### Patch Changes
