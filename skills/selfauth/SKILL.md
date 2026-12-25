@@ -4,7 +4,7 @@ description: Authentication with SelfAuth. Generates email/password login, sessi
 license: MIT
 compatibility: Node.js >= 22.18 for the CLI. Backends - Express 5 or Fastify 5 + TypeScript >= 5.7 (new and existing projects), Next.js 16, Gin (Go 1.26+) and Flask (Python 3.11+) (new projects). Databases - PostgreSQL, MySQL, SQLite, MongoDB or in-memory. Frontends - Vue, React or Next.js. Needs the SelfAuth CLI (npx @selfauth/cli).
 metadata:
-  version: "0.23.5"
+  version: "0.23.6"
   spec: "0.1"
 ---
 

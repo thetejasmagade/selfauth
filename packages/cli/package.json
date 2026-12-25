@@ -1,6 +1,6 @@
 {
   "name": "@selfauth/cli",
-  "version": "0.23.5",
+  "version": "0.23.6",
   "description": "SelfAuth CLI: generate project-local authentication you own, and manage its migrations.",
   "license": "MIT",
   "repository": {

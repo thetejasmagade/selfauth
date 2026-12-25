@@ -1,7 +1,7 @@
 {
   "toolkit": "selfauth",
-  "version": "0.23.5",
-  "templateVersion": "0.23.5",
+  "version": "0.23.6",
+  "templateVersion": "0.23.6",
   "specVersion": "0.1",
   "database": {
     "type": "memory",
