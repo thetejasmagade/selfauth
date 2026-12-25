@@ -11,14 +11,15 @@ and limits) from the bundled files rather than from memory.
 ```text
 selfauth/
   SKILL.md                       workflow and non-negotiable rules
-  references/                    architecture, framework support, project layouts,
-                                 migration rules, questions.md (question → answer
+  references/                    architecture, backends, framework support, project
+                                 layouts, migration rules, questions.md (question → answer
                                  → file), and the specifications and user guides
                                  (generated, see below)
   references/guides/             the user guides: usage, database, deployment, API
   scripts/detect-project.ts      wraps `selfauth detect --json`
   scripts/validate-auth.ts       validate + doctor + typecheck/test/build + live probes
-  examples/                      new project, existing app, unsupported stack
+  examples/                      new project, new Gin or Flask project, existing app,
+                                 unsupported stack
 ```
 
 Install it into a project with `selfauth skill install --agent claude|codex|cursor`.
@@ -33,7 +34,7 @@ See [integrations](../integrations/README.md).
   `pnpm --filter @selfauth/skills sync` after changing a spec or a guide. The
   tests fail when they are stale.
 - `references/questions.md` is hand-written: common questions, a short answer
-  each, and the file with the detail. `test/questions.test.ts` asks 29 sample
+  each, and the file with the detail. `test/questions.test.ts` asks sample
   questions, follows each to its file and checks the facts are there, checks
   every reference is reachable from SKILL.md, and checks quoted defaults against
   the code. Add a sample when you add an answer.

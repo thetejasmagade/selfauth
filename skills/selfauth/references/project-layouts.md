@@ -26,6 +26,20 @@ file: put it in the plan they approve (step 6). When the tsconfig uses
 `extends` and has no `include` of its own, `add` can't tell: it warns, and you
 check that the folder is compiled by running the project's typecheck.
 
+### Blockers from `add`
+
+Detection lists the blockers for each `--database` under `options`. The common ones:
+
+- **No `"type": "module"` in `package.json`.** The generated code is ESM.
+- **TypeScript older than 5.7, or a `compilerOptions.module` that isn't an ES module setting.**
+- **An existing Prisma schema.** Merging SelfAuth's models into it isn't automated (it's planned),
+  so every database is blocked. Offer `--database memory` to try SelfAuth, or a manual merge with
+  the developer as a reviewed migration.
+- **`tsconfigChanges`.** Compiler options to add, for example
+  `{"allowImportingTsExtensions":true,"rewriteRelativeImportExtensions":true}`.
+
+Each fix is an edit to the developer's file, so it goes into the plan they approve.
+
 ## Monorepos
 
 Run each command inside the package, never at the repository root. At the root
@@ -75,21 +89,17 @@ the developer's decision, not yours.
 
 ### How the browser reaches the API
 
-Don't choose this silently. Ask, then record it in the report:
+The developer chooses one of three setups. Ask, then record the choice in the report:
 
-1. **Same origin** (recommended): a dev-server proxy for `/auth` and `/api`, one
-   domain in production. Nothing extra to configure.
-2. **Sibling subdomains**: `http.trustedOrigins` lists the frontend origin and
-   `createAuthClient({ baseUrl })` points at the API. Keep the session cookie
-   host-only on the API's domain; setting `Domain` shares it with every
-   subdomain.
-3. **Different sites**: `sessions.cookie.sameSite: "none"`, `http.csrf.mode:
-   "token"` with `SELFAUTH_CSRF_SECRET`, `http.trustedOrigins` listing the
-   frontend, and `createAuthClient({ baseUrl, csrf: { mode: "token" } })`.
-   `selfauth doctor` warns about this setup on purpose.
+1. **Same origin** (recommended): a dev-server proxy for `/auth` and `/api`, and one domain in
+   production. Nothing extra to configure.
+2. **Sibling subdomains**: `http.trustedOrigins` and `createAuthClient({ baseUrl })`.
+3. **Different sites**: `sameSite: "none"` and token-mode CSRF. `selfauth doctor` warns about
+   this setup on purpose.
 
-The backend trusts only the origin in `SELFAUTH_APP_BASE_URL`. A mismatch shows
-up as `CSRF_FAILED` on every POST.
+[guides/frontend-deployment.md](guides/frontend-deployment.md) has the settings for each. The
+backend trusts the origin in `SELFAUTH_APP_BASE_URL`, and a mismatch shows up as `CSRF_FAILED` on
+every POST.
 
 ## Reporting
 
