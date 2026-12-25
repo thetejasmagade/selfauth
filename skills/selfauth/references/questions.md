@@ -5,9 +5,7 @@ covered here or in the file it points to, **say it isn't documented**. Don't
 guess, and don't describe SelfAuth features from memory.
 
 Files named `guides/…` are the user guides bundled with this skill. The
-specification files (`authentication-spec.md` and the others) are normative:
-when a guide and a spec disagree, the spec wins, and you should tell the
-developer.
+specification files (`authentication-spec.md` and the others) are normative.
 
 ## What it is
 
@@ -33,12 +31,12 @@ the generator is fetched from npm, once.
 
 ## What is supported
 
-**Which stacks are supported?** Express 5 or Fastify 5 + TypeScript (Node.js
-22.18 or newer), PostgreSQL, MySQL or SQLite through Prisma 7, MongoDB through Mongoose, or an in-memory store, and Vue or React frontends.
-A new Gin (Go), Flask (Python) or Next.js project is supported too, with any database (PostgreSQL, MySQL, SQLite or MongoDB, or the in-memory store) and with or without a frontend. Next.js is both a backend (route handlers, its own API) and a frontend (for any backend).
-An existing Express or Fastify project can use `selfauth add`; a new one uses
-`selfauth init [--backend express|fastify|gin|flask|next]`. Run `selfauth list` for the
-authoritative list.
+**Which stacks are supported?** Backends: Express 5 and Fastify 5 + TypeScript,
+Next.js 16, Gin (Go) and Flask (Python). Databases: PostgreSQL, MySQL, SQLite,
+MongoDB or an in-memory store. Frontends: Vue, React or Next.js. Every backend
+works with every database and frontend. A new project uses
+`selfauth init --backend express|fastify|next|gin|flask`. An existing Express or
+Fastify project uses `selfauth add`. Run `selfauth list` for the authoritative list.
 → [framework-support](framework-support.md)
 
 **NestJS, Koa, Django or Remix?** Not supported.
@@ -61,20 +59,37 @@ write the key into a file that is committed, and never invent one yourself.
 → [guides/api/http.md](guides/api/http.md), [configuration](configuration.md)
 
 **How well tested is the Fastify backend?** All 90 conformance cases pass on it
-with both stores, and CI generates and exercises Fastify projects. It is
-published at the authorization level; production-profile is not claimed yet.
+on every database, and CI generates and exercises Fastify projects. Like
+Express, it is published at the production-profile level on PostgreSQL, and at
+the authorization level on the other databases.
 → [guides/conformance-fastify.md](guides/conformance-fastify.md)
 
-**How well tested is the Gin (Go) backend?** All 90 conformance cases pass on it with
-the in-memory store and PostgreSQL, and CI generates and exercises Gin projects. It is a
-separate Go implementation of the core, published at the authorization level; production-profile
-is not claimed. Existing Go projects are not supported (new projects only).
+**How well tested is the Gin (Go) backend?** All 90 conformance cases pass on it on
+every database, and CI generates and exercises Gin projects. It is a separate Go
+implementation of the core, published at the authorization level; production-profile
+is not claimed. It needs Go 1.26+. Existing Go projects are not supported (new projects only).
 → [guides/conformance-gin.md](guides/conformance-gin.md)
 
-**Is there a Python (Flask) backend?** Yes: `selfauth init --backend flask`, a separate Python implementation of the core held to the same 90 conformance cases on every database, published at the authorization level; production-profile is not claimed. Existing Python codebases are not supported; Flask is for starting fresh.
+**Is there a Python (Flask) backend?** Yes: `selfauth init --backend flask`. It is a
+separate Python implementation of the core, held to the same 90 conformance cases on
+every database, and published at the authorization level; production-profile is not
+claimed. It needs Python 3.11+. Existing Python codebases are not supported: Flask is
+for new projects.
 → [guides/conformance-flask.md](guides/conformance-flask.md)
 
-**Does it work with Next.js?** Yes, two ways. `selfauth init --backend next` gives a Next.js app whose API is App Router route handlers (`app/auth/[[...path]]/route.ts` and `app/api/.../route.ts`, built with `withAuth`), with any database; add `--frontend next` for pages and API in one app, or `--frontend vue|react` for a Vite client next to it. And `--frontend next` with `--backend express|fastify|gin|flask` generates a Next.js app in `client/` that forwards `/auth` and `/api` to that backend at run time. All 90 conformance cases pass on the Next.js backend with every database, and the browser suite runs the Next.js frontend against every backend. Published at the authorization level; production-profile is not claimed. Existing Next.js apps are not supported by `selfauth add`; `init` creates a fresh app. Route handlers cannot see the connection address, so `http.trustProxy` must be set to the number of proxies in front of the app.
+**Does it work with Next.js?** Yes, in two ways, both made with `selfauth init`:
+- **As the backend:** `selfauth init --backend next` gives an app whose API is App
+  Router route handlers built with `withAuth`, with any database. Add `--frontend next`
+  for the pages and the API in one app, or `--frontend vue|react` for a Vite client
+  next to it.
+- **As the frontend:** `--frontend next` with `--backend express|fastify|gin|flask`
+  gives a Next.js app in `client/` that forwards `/auth` and `/api` to that backend.
+
+All 90 conformance cases pass on the Next.js backend on every database. It is
+published at the production-profile level on PostgreSQL, and at the authorization
+level on the others. Existing Next.js apps are not supported by `selfauth add`. Set
+`http.trustProxy` to the number of proxies in front of the app, because route
+handlers can't see the connection address. → [backends](backends.md)
 → [guides/conformance-next.md](guides/conformance-next.md)
 
 **Is the in-memory store OK in production?** No. It loses data on restart and
@@ -119,19 +134,24 @@ nothing. To move users over, see [guides/upgrading.md#migrating-from-another-aut
 **Can I install it without the CLI or an AI agent?** Yes. Copy a folder from
 `templates/` and use plain npm and Prisma. → [guides/manual-integration.md](guides/manual-integration.md)
 
-**How do I protect a route?** `auth.requireAuth` (any signed-in user),
-`auth.requirePermission("orders.view")`, `auth.authorizeResource(...)` for
-ownership, or `auth.protectedRoutes()` for a router that denies unguarded
-routes. Hiding a button in the frontend is not protection (AUTHZ-CORE-004).
-→ [guides/api/server.md](guides/api/server.md), [authorization-spec](authorization-spec.md)
+**How do I protect a route?** With a guard: a signed-in user, a permission, or a
+resource the user owns, and a protected group that refuses unguarded routes. In
+Express, `auth.requireAuth`, `auth.requirePermission("orders.view")`,
+`auth.authorizeResource(...)` and `auth.protectedRoutes()`. Gin, Flask and
+Next.js have the same four under their own names. Hiding a button in the frontend
+is not protection (AUTHZ-CORE-004).
+→ [backends](backends.md), [guides/api/server.md](guides/api/server.md), [authorization-spec](authorization-spec.md)
 
-**How do I add a role or permission?** Declare it in `selfauth.config.ts` under
-`authorization.permissions` and grant it to roles, then re-run the seed
-(`npm run db:seed`, PostgreSQL). → [guides/customization.md](guides/customization.md)
+**How do I add a role or permission?** Declare it in the config file
+(`selfauth.config.ts`, or `selfauth.config.json` for Gin and Flask) under
+`authorization.permissions` and grant it to roles. Then re-run the seed:
+`npm run db:seed`, `go run ./cmd/seed` or `python -m app.cmd.seed` (any database
+but the in-memory store). → [guides/customization.md](guides/customization.md), [backends](backends.md)
 
-**How do I create the first administrator?** `npm run db:create-admin
-you@example.com` after registering that account (PostgreSQL projects).
-→ [guides/manual-integration.md](guides/manual-integration.md)
+**How do I create the first administrator?** Register and verify the account, then
+`npm run db:create-admin you@example.com`, `go run ./cmd/create-admin you@example.com`
+or `python -m app.cmd.create_admin you@example.com`. It needs a database, not the
+in-memory store. → [guides/manual-integration.md](guides/manual-integration.md), [backends](backends.md)
 
 **How do I send real emails?** Implement the mailer: `createMailer()` in
 `src/email/mailer.ts` (Express, Fastify), `NewMailer` in `internal/email/mailer.go`
@@ -180,8 +200,9 @@ Don't edit `src/auth/**` to get around a check; configure instead.
 **Are passwords rotated or expired?** No. Forced rotation is not required by
 default and there is no setting for it (SEC-PWPOLICY-005).
 
-**Is it production ready? Has it been audited?** The PostgreSQL store reaches
-the production-profile level in CI, which is self-assessed. **No independent
+**Is it production ready? Has it been audited?** Express, Fastify and Next.js on
+PostgreSQL reach the production-profile level in CI, which is self-assessed. Gin
+and Flask, and the other databases, are at the authorization level. **No independent
 security audit has been done**; one is a condition of the 1.0 release. Say
 this plainly; don't call it "secure" or "audited". → [guides/conformance.md](guides/conformance.md),
 [guides/security-review.md](guides/security-review.md)
@@ -193,8 +214,9 @@ repository; don't open a public issue.
 
 **How do migrations work?** `selfauth db plan` shows the SQL and flags
 changes that lose data and changes to SelfAuth's own tables. `selfauth db
-migrate` applies them through Prisma Migrate and refuses plans with findings
-unless the developer approved them. Adding tables and columns of their own needs
+migrate` applies them (through Prisma Migrate, or the Gin and Flask runner over
+`db/migrations/`), and refuses plans with findings unless the developer approved
+them. On MongoDB it creates the indexes. Adding tables and columns of their own needs
 no approval. Nothing migrates at app start-up.
 → [guides/database.md](guides/database.md), [migration-rules](migration-rules.md)
 
@@ -254,7 +276,7 @@ cover both. An API-only project stays a single package with `src/`.
 [guides/upgrading.md](guides/upgrading.md#moving-to-the-two-package-layout)
 
 **How do I change the minimum password length?** Edit
-`authentication.password.minLength` in the server's `selfauth.config.ts` (8 is
+`authentication.password.minLength` in the server's config file (8 is
 the floor; `selfauth validate` rejects less) and restart. In a project with a
 frontend, also change the `minlength` attribute in `pages/auth/RegisterPage`,
 `pages/auth/ResetPasswordPage` and `pages/AccountPage` (and the "At least 8

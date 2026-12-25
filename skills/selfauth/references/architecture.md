@@ -2,19 +2,22 @@
 
 ## What SelfAuth is
 
-A development-time generator. `selfauth init` / `selfauth add` copy SelfAuth's
+A development-time generator. `selfauth init` and `selfauth add` copy SelfAuth's
 reference implementation into the project. It is the code that passes the
 90-case conformance suite and the browser tests, copied byte for byte. After
 that the code belongs to the project:
 
 - No SelfAuth package is a runtime dependency, and nothing phones home.
-- Runtime dependencies are ordinary libraries: `express`, `cookie` and
+- Runtime dependencies are ordinary libraries. For Express: `express`, `cookie` and
   `@node-rs/argon2`, plus Prisma and `pg` for PostgreSQL.
 - `selfauth.manifest.json` records which files were generated, with their
   hashes, and which database objects SelfAuth owns. `validate`, `diff` and
   `upgrade` use it. Never edit it by hand.
 
 ## Layouts
+
+The trees below are the TypeScript backends. Gin and Flask have their own
+([backends](backends.md)).
 
 ### `selfauth init` (new project)
 
@@ -33,14 +36,12 @@ src/
   db/store.ts           chooses the data store (your database, or in-memory)
   http/                 errors.ts, request-id.ts
   app.ts, server.ts     the Express app and the entry point
-  scripts/seed.ts, scripts/create-admin.ts    (PostgreSQL)
-prisma/schema.prisma, prisma/migrations/      (PostgreSQL)
-web/                    (--frontend vue|react) API client, session state,
-                        route guards, <Can>, every auth page
+  scripts/seed.ts, scripts/create-admin.ts    (with a database)
+prisma/schema.prisma, prisma/migrations/      (PostgreSQL, MySQL, SQLite)
 ```
 
-With `--frontend vue|react`, `init` makes two packages in one npm workspace
-instead: everything above (except `web/`) moves into `server/`, the frontend
+With a frontend, `init` makes two packages in one npm workspace instead:
+everything above moves into `server/`, the frontend
 becomes `client/`, and the root holds `package.json` (workspaces, `npm run dev`
 starts both), `README.md` and `.gitignore`. Each package has its own
 `selfauth.manifest.json`, so run `selfauth doctor`, `validate`, `diff` and
@@ -51,9 +52,12 @@ server/   package.json, tsconfig*.json, .env.example, src/ (as above), test/, pr
 client/   package.json, vite.config.ts, src/auth/ (API client, guards), src/pages/
 ```
 
+With `--backend next --frontend next`, the pages and the API are one Next.js app,
+in one package.
+
 ### `selfauth add` (existing Express or Fastify project)
 
-Everything goes under `src/selfauth/`, plus `prisma/` for PostgreSQL, so
+Everything goes under `src/selfauth/` (or `<src>/selfauth/`), plus `prisma/` for a SQL database, so
 nothing collides with the application's files. The CLI never edits existing
 files. The agent makes the wiring edits, and only with the developer's
 approval:
@@ -66,6 +70,9 @@ src/selfauth/email/mailer.ts, db/store.ts, http/ (errors.ts, request-id.ts)
 ```
 
 ## Which files to edit
+
+The paths are relative to `src/` (or `src/selfauth/` in the `add` layout). [backends](backends.md)
+has the Gin and Flask equivalents.
 
 | File | Edit? |
 | --- | --- |
@@ -138,8 +145,8 @@ authorization: {
   others). Registration never grants roles beyond `defaultRoles`. Create the
   first admin with `npm run db:create-admin <email>`, or with
   `node --env-file=.env src/selfauth/scripts/create-admin.ts <email>` in the
-  add layout. It needs PostgreSQL (AUTHZ-ADMIN-005).
-- With PostgreSQL, roles live in the database: run the seed after changing
+  add layout. It needs a database, not the in-memory store (AUTHZ-ADMIN-005).
+- With a database, roles live in the database: run the seed after changing
   them.
 
 ### Frontend
@@ -153,15 +160,10 @@ authorization: {
 - Permission checks in the UI are hints only. The backend must enforce every
   one (AUTHZ-CORE-004).
 - Cross-site deployments (API on a different site) need `sameSite: "none"`
-  and token-mode CSRF. See `docs/frontend-deployment.md` in the SelfAuth
-  repository.
+  and token-mode CSRF. See [guides/frontend-deployment.md](guides/frontend-deployment.md).
 
-## HTTP routes (default prefix `/auth`)
+## HTTP routes
 
-`POST register`, `POST login`, `POST logout`, `POST logout-all`, `GET me`,
-`GET sessions`, `DELETE sessions/:id`, `POST email/verification`,
-`POST email/verify`, `POST password/change`, `POST password/reset-request`,
-`POST password/reset`, `POST account/delete`, plus admin routes under
-`admin/users/:id/...`. Errors always use
-`{ "error": { "code", "message", "requestId" } }`. Clients must branch on
-`code`, never on `message`.
+[guides/api/http.md](guides/api/http.md) lists every route, the token routes included. Errors
+always use `{ "error": { "code", "message", "requestId" } }`. Clients branch on `code`, never on
+`message`.
