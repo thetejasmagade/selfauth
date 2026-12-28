@@ -48,7 +48,7 @@
     "@selfauth/migration": "workspace:*",
     "@selfauth/spec": "workspace:*",
     "commander": "^15.1.0",
-    "diff": "^9.0.0"
+    "diff": "^10.0.1"
   },
   "publishConfig": {
     "access": "public",
