@@ -21,10 +21,10 @@
   },
   "devDependencies": {
     "@selfauth/spec": "workspace:*",
-    "@vitejs/plugin-vue": "^6.1.1",
+    "@vitejs/plugin-vue": "^6.1.2",
     "@vue/test-utils": "^2.6.0",
     "happy-dom": "^21.0.4",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vue-tsc": "^3.4.3"
   }
 }
